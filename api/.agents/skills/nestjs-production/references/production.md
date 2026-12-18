@@ -1,8 +1,8 @@
 # Production recipes
 
-Checked on Nest 12.5.1, `@nestjs/config` 12.1.1, `@nestjs/throttler` 6.8.0, `@nestjs/terminus` 12.2.0, `@nestjs/swagger` 12.1.2, `@nestjs/authentication` 0.1.6, `@nestjs/observe` 0.3.27, Node 24.
+Checked on Nest 12.5.1, `@nestjs/config` 12.1.1, `@nestjs/throttler` 6.8.0, `@nestjs/terminus` 12.2.0, `@nestjs/swagger` 12.1.2, `@nestjs/authentication` 0.1.6, Node 24.
 
-Docs: https://docs.nestjs.com/application/configuration.md, https://docs.nestjs.com/application/logger.md, https://docs.nestjs.com/observability/sdk.md, https://docs.nestjs.com/deployment.md, https://docs.nestjs.com/reliability/terminus.md, https://docs.nestjs.com/security/rate-limiting.md, https://docs.nestjs.com/openapi/introduction.md, https://docs.nestjs.com/fundamentals/lifecycle-events.md
+Docs: https://docs.nestjs.com/application/configuration.md, https://docs.nestjs.com/application/logger.md, https://docs.nestjs.com/deployment.md, https://docs.nestjs.com/reliability/terminus.md, https://docs.nestjs.com/security/rate-limiting.md, https://docs.nestjs.com/openapi/introduction.md, https://docs.nestjs.com/fundamentals/lifecycle-events.md
 
 ## main.ts
 
@@ -11,10 +11,8 @@ import { ConsoleLogger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
-import { ObserveInstrument } from './observe.js';
 
 const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-  instrument: ObserveInstrument, // with an explicit adapter, these options are the THIRD argument
   logger: new ConsoleLogger({ json: true, logLevels: ['log', 'warn', 'error', 'fatal'], redact: ['password', 'authorization'] }),
 });
 app.set('trust proxy', 1);
@@ -26,37 +24,6 @@ server.headersTimeout = 66_000; // must stay above keepAliveTimeout
 
 await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 ```
-
-## Observe
-
-```typescript
-// src/observe.ts: one call, shared by AppModule and main.ts
-import { createObserveModule } from '@nestjs/observe';
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
-
-// app.module.ts, first in imports (before BullModule, so jobs running at shutdown are reported)
-ObserveModule.forRoot({
-  enabled: process.env.NODE_ENV === 'production', // off: nothing recorded or sent, no keys needed
-  appKey: process.env.OBSERVE_APP_KEY ?? '',
-  appSecret: process.env.OBSERVE_APP_SECRET ?? '',
-  serviceId: 'orders-api',
-  http: {
-    ignore: ['/health', '/ready'],
-    getUserId: (req) => String(req.user?.id ?? 'anonymous'),
-  },
-}),
-```
-
-Checked with `enabled: false`: the app starts, logs `Observe is disabled (enabled: false): nothing is recorded or sent.`, and log lines written during a request still carry a `traceId` (an incoming well-formed `X-Request-Id` is adopted as the id):
-
-```json
-{"level":"log","message":"Listing things","context":"ThingsController","params":{"userId":1,"password":"[REDACTED]","headers":{"authorization":"[REDACTED]"}},"traceId":"abc-123"}
-```
-
-- Keys: `npx @nestjs/observe link` asks the user to approve a code at observe.nestjs.com/link, then writes `OBSERVE_APP_KEY`/`OBSERVE_APP_SECRET` to `.env` and adds `--env-file .env` to the `nest start` scripts. Without a terminal (or with `--no-browser`) it prints the address (`https://observe.nestjs.com/link`) and a code, and waits until the code is approved or expires (15 minutes), writing nothing before that. An agent can start it and hand the address and code to the user, but only the user can approve. A project from `nest new` with Observe and no keys starts normally and logs that it isn't connected yet. Production gets its own key, from the project's API Keys page into the platform's secrets, not a shipped `.env`.
-- Inject `TracerService` anywhere for `createSpan(name, fn)`, `captureError(error, tags?)` on handled errors, `setAttribute`/`getAttribute` for request-scoped values, and counters, gauges and summaries.
-- `forwardLogs: true` sends `Logger` lines to the dashboard (Pro and above), redacted by default. `tracesSampleRate` and `http.capture` (headers, bodies of failed or slow requests) are in the SDK chapter.
-- Tests that boot the app with real keys: `shutdownFlushTimeout: 0`, or `enabled: false`.
 
 ## Root module
 

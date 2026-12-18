@@ -10,9 +10,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = resolve(here, '../test/fixtures');
 const RADIUS_M = 300;
 
+const secrets: string[] = [];
+
+function redact(text: string): string {
+  return secrets.reduce((t, k) => (k ? t.split(k).join('***') : t), text);
+}
+
 function fail(what: string, status: number, body: string): never {
   console.error(`[실패] ${what}: HTTP ${status}`);
-  console.error(body.slice(0, 300));
+  console.error(redact(body).slice(0, 300));
   process.exit(1);
 }
 
@@ -21,7 +27,7 @@ async function getText(what: string, url: string, headers?: Record<string, strin
   try {
     res = await fetch(url, { headers });
   } catch (e) {
-    console.error(`[실패] ${what}: 네트워크 오류 (${(e as Error).message})`);
+    console.error(`[실패] ${what}: 네트워크 오류 (${redact((e as Error).message)})`);
     process.exit(1);
   }
   const text = await res.text();
@@ -50,6 +56,7 @@ async function main() {
     process.exit(1);
   }
   const env = loadEnv(process.env);
+  secrets.push(env.VWORLD_KEY, env.KAKAO_REST_KEY);
   mkdirSync(fixtures, { recursive: true });
 
   // 1. 카카오 주소 검색
@@ -59,7 +66,7 @@ async function main() {
   });
   const doc = JSON.parse(kakao.text).documents?.[0];
   if (!doc) {
-    console.error(`[실패] 카카오가 주소를 찾지 못했습니다: ${kakao.text.slice(0, 300)}`);
+    console.error(`[실패] 카카오가 주소를 찾지 못했습니다: ${redact(kakao.text).slice(0, 300)}`);
     process.exit(1);
   }
   const lon = Number(doc.x);
@@ -94,7 +101,7 @@ async function main() {
     try {
       res = await fetch(tUrl);
     } catch (e) {
-      console.error(`[실패] 타일 z${z}: 네트워크 오류 (${(e as Error).message})`);
+      console.error(`[실패] 타일 z${z}: 네트워크 오류 (${redact((e as Error).message)})`);
       process.exit(1);
     }
     const buf = Buffer.from(await res.arrayBuffer());
@@ -108,4 +115,7 @@ async function main() {
   }
 }
 
-main();
+main().catch((e) => {
+  console.error('[실패]', redact((e as Error).message));
+  process.exit(1);
+});

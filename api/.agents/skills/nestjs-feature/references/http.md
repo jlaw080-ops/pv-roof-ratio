@@ -99,7 +99,6 @@ export class RequestIdInterceptor implements NestInterceptor {
 
 - Validate an incoming id before echoing it (length, characters): it lands in logs and response headers.
 - An interceptor runs after guards, so a request a guard refuses (401, 403, 429) gets no header from it. If every response must carry one, set it in middleware (`app.use((req, res, next) => { ...; next(); })` in `main.ts`), which runs first.
-- NestJS Observe adopts a well-formed incoming `x-request-id` as the trace id and stamps it on log lines (`nestjs-production`).
 
 ## Reading the request
 

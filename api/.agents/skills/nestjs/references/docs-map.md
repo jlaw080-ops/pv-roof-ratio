@@ -38,9 +38,5 @@ Every chapter is plain markdown at `https://docs.nestjs.com/<path>.md`. The full
 | Global prefix, versioning, CORS, Helmet, CSRF | `/faq/global-prefix`, `/http/versioning`, `/security/cors`, `/security/helmet`, `/security/csrf` | |
 | Raw request body (webhook signatures), keep-alive connections at shutdown | `/faq/raw-body`, `/faq/keep-alive-connections` | |
 | Deployment (build, `NODE_ENV`, Docker, scaling) | `/deployment` | |
-| Observability: overview, plans, first project | `/observability/overview` | `@nestjs/observe` |
-| Observe SDK setup and options (`createObserveModule`, `instrument`, shutdown flush, log forwarding, redaction) | `/observability/sdk` | `@nestjs/observe` |
-| Custom spans, handled errors, custom metrics (`TracerService`) | `/observability/manual-instrumentation` | `@nestjs/observe` |
-| Distributed tracing, error monitoring, production rules, MCP server for agents | `/observability/distributed-tracing`, `/observability/error-monitoring`, `/observability/production-rules`, `/observability/mcp-server` | |
 | OpenTelemetry, choosing an APM | `/observability/opentelemetry`, `/observability/choosing-an-apm` | |
 | Upgrading from older versions | `/migration-guide` | |

@@ -53,7 +53,7 @@ Conventions an experienced Nest team follows, and the ones coding agents most of
 30. One global exception filter for the error body; log unexpected errors there, once.
 31. Don't catch just to log and rethrow. Catch to handle (retry, fall back, map to a domain error) or to add context.
 32. A `Logger` per class (`new Logger(NotesService.name)`) with structured params; never `console.log`.
-33. Instrument from day one (NestJS Observe, `nestjs-production`), not after the first incident.
+33. Add logging and health checks from day one (`nestjs-production`), not after the first incident.
 
 ## What to avoid
 
