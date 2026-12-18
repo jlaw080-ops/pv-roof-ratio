@@ -6,9 +6,9 @@ Dec 16, 2026 @jlaw
 
 **Goal:** 주소를 넣으면 단지의 옥상 태양광 면적 ÷ 건축면적을 동별·합계로 계산하고, 근거 그림이 든 보고서를 내주는 웹 도구를 만든다.
 
-**Architecture:** NestJS 서버(`api/`)가 카카오로 주소를 좌표로 바꾸고, 브이월드에서 건물 윤곽과 영상 타일을 받아 한 장으로 이어 붙인 뒤, 윤곽 안 픽셀을 색 기준으로 판정해 면적을 계산한다. React 화면(`web/`)은 카카오맵에서 건물을 고르고, 분석 영상 위에 결과를 겹쳐 보여 주며, 민감도나 윤곽 위치가 바뀌면 서버에 다시 계산을 요청한다. 분석 기록과 영상은 Supabase에 둔다.
+**Architecture:** NestJS 서버(`api/`)가 카카오로 주소를 좌표로 바꾸고, 브이월드에서 건물 윤곽과 영상 타일을 받아 한 장으로 이어 붙인 뒤, 윤곽 안 픽셀을 색 기준으로 판정해 면적을 계산한다. React 화면(`web/`)은 카카오맵에서 건물을 고르고, 분석 영상 위에 결과를 겹쳐 보여 주며, 민감도나 윤곽 위치가 바뀌면 서버에 다시 계산을 요청한다. 분석 기록은 Neon(PostgreSQL)에, 분석 영상은 Vercel Blob(비공개)에 둔다.
 
-**Tech Stack:** Node 20 이상, TypeScript, NestJS, Jest, sharp, @turf/area, exceljs, @supabase/supabase-js · Vite, React, Vitest, Kakao Maps JavaScript SDK · GitHub, Vercel(프로젝트 2개)
+**Tech Stack:** Node 22.18 이상, TypeScript(ESM), NestJS 12, Vitest, sharp, @turf/area, exceljs, @neondatabase/serverless, @vercel/blob · Vite, React, Vitest, Kakao Maps JavaScript SDK · GitHub, Vercel(프로젝트 2개)
 
 **Spec:** `docs/superpowers/specs/2026-12-16-rooftop-pv-ratio-design.md` ([옥상 태양광 설치비율 자동 분석 도구 설계서](https://claude.ai/artifact/2N1QJC8JXmVH2SnvatS3k7)를 Markdown으로 내보낸 파일)
 
@@ -27,7 +27,7 @@ Dec 16, 2026 @jlaw
 | 영상은 브이월드 타일을 받아 서버에서 이어 붙임 | 타일은 픽셀과 좌표의 관계가 수식으로 정해져 면적 계산이 정확함 |
 | 저장소 하나에 `api/`와 `web/` 두 폴더, Vercel 프로젝트도 두 개 | NestJS와 화면을 각각 검증된 방식으로 배포 |
 | 건물 선택은 카카오맵에서, 분석 결과는 별도의 '분석 영상' 화면에서 표시 | 분석에 쓴 영상 위에 그대로 겹쳐야 판정 근거가 정확히 보임 |
-| 분석 영상 한 장을 Supabase에 보관하고 다시 계산할 때 재사용 | 민감도를 바꿀 때마다 타일을 다시 받지 않기 위해 |
+| 분석 영상 한 장을 Vercel Blob(비공개)에 보관하고 다시 계산할 때 재사용 | 민감도를 바꿀 때마다 타일을 다시 받지 않기 위해 |
 | PDF는 보고서 화면을 브라우저 인쇄로 저장, 엑셀은 서버에서 생성 | 한글 글꼴 문제 없이 가장 단순함 |
 | 검증용 '참값 그리기' 모드 추가 (주소 끝에 `?truth=1`) | 설계서의 완료 기준(5%p 이내)을 확인할 수단이 필요함 |
 
@@ -41,7 +41,8 @@ Dec 16, 2026 @jlaw
 - [ ] 설계서와 이 계획을 Markdown으로 내보내 저장소의 `docs/superpowers/specs/`와 `docs/superpowers/plans/`에 위 이름으로 넣습니다.
 - [ ] 브이월드(vworld.kr)에 가입해 오픈API 인증키를 발급받습니다. 개발 단계 키면 됩니다.
 - [ ] 카카오 디벨로퍼스에서 앱을 만들고 카카오맵 사용 설정을 켭니다. REST API 키와 JavaScript 키를 확인하고, JavaScript SDK 도메인에 `http://localhost:5173`을 등록합니다.
-- [ ] Supabase에서 새 프로젝트를 만들고 프로젝트 URL과 service role 키를 확인합니다.
+- [ ] Neon(neon.com)에서 새 프로젝트를 만들고 연결 문자열(`postgresql://...`로 시작)을 확인합니다. 작업 1의 API 확인만 할 때는 비워 두지 말고 임시 글자를 넣어도 됩니다.
+- [ ] Vercel에서 Blob 저장소를 **비공개(Private)**로 만들고 읽기·쓰기 토큰(`BLOB_READ_WRITE_TOKEN`)을 확인합니다. 작업 9 전까지만 하면 됩니다.
 
 **작업 1에서 (Claude Code가 예시 파일을 만든 뒤)**
 
@@ -75,7 +76,7 @@ pv-roof-ratio/
 │  │  ├─ vworld/vworld.client.ts     건물 윤곽, 타일
 │  │  ├─ buildings/buildings.controller.ts
 │  │  ├─ imagery/stitch.service.ts   타일 이어 붙이기
-│  │  ├─ analyses/analyses.repository.ts   Supabase 저장 + 테스트용 메모리 저장
+│  │  ├─ analyses/analyses.repository.ts   Neon·Blob 저장 + 테스트용 메모리 저장
 │  │  ├─ analyses/analyses.service.ts
 │  │  ├─ analyses/analyses.controller.ts
 │  │  └─ export/xlsx.ts              엑셀 생성
@@ -91,7 +92,7 @@ pv-roof-ratio/
 │        ├─ AddressSearch.tsx, KakaoMap.tsx, BuildingList.tsx
 │        ├─ ImageryCanvas.tsx, ResultsPanel.tsx
 │        └─ ReportView.tsx, HistoryList.tsx
-├─ supabase/migrations/0001_analyses.sql
+├─ db/migrations/0001_analyses.sql
 └─ docs/
    ├─ api-notes.md                   작업 1에서 확인한 외부 API 규격
    ├─ validation.md                  작업 14 검증 결과
@@ -111,7 +112,7 @@ pv-roof-ratio/
 - **신뢰 낮음**: 옥상 픽셀 중 그림자(밝기 190 미만) 비율이 50% 이상. 밝기 190은 수작업 표본(그림자 중앙값 165, 옥상 마감 321)을 보고 이 계획에서 정한 값.
 - **확대 단계**: 19 (서울 위도에서 1픽셀 약 0.24 m). 1픽셀이 0.3 m를 넘는 단계로는 분석하지 않음.
 - **분석 범위**: 한 번에 한 단지. 이어 붙인 영상의 한 변은 최대 4096픽셀.
-- **인증키**: 브이월드 키, 카카오 REST 키, Supabase service role 키는 서버 환경변수로만 사용. 화면에는 카카오 JavaScript 키만. 키를 코드나 커밋에 적지 않음.
+- **인증키**: 브이월드 키, 카카오 REST 키, Neon 연결 문자열(`DATABASE_URL`), Blob 토큰(`BLOB_READ_WRITE_TOKEN`)은 서버 환경변수로만 사용. 화면에는 카카오 JavaScript 키만. 키를 코드나 커밋에 적지 않음.
 - **저장하는 것**: 사용자가 입력한 주소 문자열, 브이월드에서 받은 건물 정보, 분석 영상, 설정, 계산 결과. 카카오 API 응답(좌표 포함)은 저장하지 않음.
 - **분석용 영상**: 브이월드 공식 API로 받은 것만 사용. 지도 화면 캡처 금지.
 - **항상 표시하는 문구** (화면과 보고서, 글자 그대로):
@@ -149,7 +150,7 @@ pv-roof-ratio/
 ```ts
 export interface Env {
   VWORLD_KEY: string; VWORLD_DOMAIN: string; KAKAO_REST_KEY: string;
-  SUPABASE_URL: string; SUPABASE_SERVICE_ROLE_KEY: string; WEB_ORIGIN: string;
+  DATABASE_URL: string; BLOB_READ_WRITE_TOKEN: string; WEB_ORIGIN: string;
 }
 ```
 
@@ -162,7 +163,7 @@ it('names the missing variable', () => {
 });
 it('returns all six values', () => {
   const src = { VWORLD_KEY: 'a', VWORLD_DOMAIN: 'b', KAKAO_REST_KEY: 'c',
-    SUPABASE_URL: 'd', SUPABASE_SERVICE_ROLE_KEY: 'e', WEB_ORIGIN: 'f' };
+    DATABASE_URL: 'd', BLOB_READ_WRITE_TOKEN: 'e', WEB_ORIGIN: 'f' };
   expect(loadEnv(src)).toEqual(src);
 });
 ```
@@ -533,10 +534,10 @@ await expect(new StitchService(broken).stitch(box, 1)).rejects.toBeInstanceOf(Ti
 
 **Files:**
 
-- Create: `supabase/migrations/0001_analyses.sql`
+- Create: `db/migrations/0001_analyses.sql`
 - Create: `api/src/analyses/analyses.repository.ts`, `analyses.service.ts`, `analyses.controller.ts`
 - Test: `api/src/analyses/analyses.controller.spec.ts`
-- Modify: `api/src/types.ts`, `api/src/app.module.ts` · `npm i @supabase/supabase-js`
+- Modify: `api/src/types.ts`, `api/src/app.module.ts` · `npm i @neondatabase/serverless @vercel/blob`
 
 **Interfaces:** Consumes 작업 2\~8 전부. Produces
 
@@ -564,9 +565,8 @@ export interface AnalysesRepository {
   list(): Promise<AnalysisSummary[]>;                          // 최신순
   update(id: string, state: AdjustState, result: AnalysisRow['result']): Promise<void>;
   getImage(imagePath: string): Promise<Buffer>;
-  signedImageUrl(imagePath: string): Promise<string>;          // 1시간 유효
 }
-export class SupabaseAnalysesRepository implements AnalysesRepository { /* 표 analyses, 비공개 버킷 imagery */ }
+export class NeonBlobAnalysesRepository implements AnalysesRepository { /* 표 analyses는 Neon, 영상은 Vercel Blob 비공개 저장(경로 imagery/<id>.jpg) */ }
 export class InMemoryAnalysesRepository implements AnalysesRepository { /* 테스트용 */ }
 ```
 
@@ -578,11 +578,13 @@ export class InMemoryAnalysesRepository implements AnalysesRepository { /* 테�
 | `POST /api/analyses/:id/run` | `AdjustState` | 200 `AnalysisView` |
 | `GET /api/analyses/:id` |  | 200 `AnalysisView`, 없으면 404 |
 | `GET /api/analyses` |  | 200 `AnalysisSummary[]` |
+| `GET /api/analyses/:id/image` |  | 200 `image/jpeg` (서버가 Blob에서 읽어 전달), 없으면 404 |
 
 서비스 규칙:
 
 - 생성: `bboxOfBuildings(buildings, 20)` → `stitch(bbox, ANALYSIS_ZOOM)` → 영상 저장 → 기본 상태(`sensitivity 0`, 이동 없음, 제외 없음)로 계산 → 저장.
 - 다시 계산(`run`): 저장된 영상을 `getImage`로 읽어 쓴다. 타일을 다시 받지 않는다.
+- `imageUrl` = `/api/analyses/<id>/image`(api 기준 경로, 화면이 `VITE_API_BASE_URL`을 앞에 붙임). 영상은 비공개 Blob이므로 공개 주소를 만들지 않고 이 엔드포인트로만 내보낸다. CORS로 `WEB_ORIGIN`을 허용해 화면이 `crossOrigin="anonymous"`로 불러 캔버스에 합칠 수 있게 한다.
 - `ringPx` = 각 꼭짓점의 `lonLatToImagePx` + `state.globalOffset` + `state.offsets[id]`(없으면 0).
 - 분모 = `officialAreaM2`가 있으면 그 값(`'official'`), 없으면 `ringAreaM2(ring)`(`'footprint'`).
 - `excludedIds`에 있는 동은 `included: false`로 결과 목록에는 남기되 `analyzeBuildings`에 넘기지 않는다(비율 `null`).
@@ -609,7 +611,6 @@ create table analyses (
   result jsonb not null,
   image_path text not null
 );
-alter table analyses enable row level security;   -- 정책을 만들지 않아 service role 키로만 접근
 ```
 
 - [ ] **Step 1: 실패하는 테스트 작성.** Nest 테스트 모듈에서 저장소를 `InMemoryAnalysesRepository`로, `StitchService`를 가짜로 바꾼다. 가짜 stitch는 작업 5의 `scene()` 영상과 `geo = { zoom: 19, originX: X0, originY: Y0, width: 20, height: 20, mPerPx: 1 }`을 돌려주고 호출 횟수를 센다. `bld(id, area)`는 영상 좌표 (2,2)\~(12,12) 사각형을 `globalPxToLonLat`으로 경위도로 바꾼 링을 가진 `Building`(`officialAreaM2: area`).
@@ -662,11 +663,11 @@ expect((await request(app).get('/api/analyses')).body[0]).toHaveProperty('ratioA
 ```
 
 - [ ] **Step 2:** `npm test -- analyses` → FAIL.
-- [ ] **Step 3:** SQL 파일, 저장소 두 구현, 서비스, 컨트롤러 작성. `app.module.ts`는 실행 시 `SupabaseAnalysesRepository`를 쓴다.
+- [ ] **Step 3:** SQL 파일, 저장소 두 구현, 서비스, 컨트롤러 작성. `app.module.ts`는 실행 시 `NeonBlobAnalysesRepository`를 쓴다.
 - [ ] **Step 4:** `npm test -- analyses` → PASS. 이어서 `npm test` 전체 PASS.
-- [ ] **Step 5:** 사용자에게 요청: Supabase 대시보드의 SQL 편집기에서 `0001_analyses.sql` 실행, Storage에 비공개 버킷 `imagery` 생성.
-- [ ] **Step 6:** 실제 확인: `npm run start:dev` 후 작업 1의 주소로 `geocode → buildings → analyses`를 차례로 호출해 `totals`가 나오고 Supabase에 행과 영상이 생기는지 본다.
-- [ ] **Step 7: 커밋** `"add analyses API with Supabase persistence"`
+- [ ] **Step 5:** 사용자에게 요청: Neon 콘솔의 SQL Editor에서 `db/migrations/0001_analyses.sql` 실행, `api/.env`에 실제 `DATABASE_URL`과 `BLOB_READ_WRITE_TOKEN`(비공개 Blob 저장소) 입력.
+- [ ] **Step 6:** 실제 확인: `npm run start:dev` 후 작업 1의 주소로 `geocode → buildings → analyses`를 차례로 호출해 `totals`가 나오고 Neon에 행이, Vercel Blob에 영상이 생기며 `GET /api/analyses/:id/image`로 영상이 열리는지 본다.
+- [ ] **Step 7: 커밋** `"add analyses API with Neon and Vercel Blob persistence"`
 
 ## 작업 10: 엑셀 내보내기
 
@@ -858,7 +859,7 @@ expect(m2(1234.5)).toBe('1,235 ㎡');
 **Interfaces:** Consumes 전체. Produces: 배포된 주소 두 개, 검증 기록.
 
 - [ ] **Step 1 (사용자):** Vercel에서 같은 GitHub 저장소로 프로젝트 2개를 만든다. 하나는 Root Directory를 `api`, 다른 하나는 `web`으로 지정.
-- [ ] **Step 2 (사용자):** 환경변수 입력. `api` 프로젝트에 `VWORLD_KEY`, `VWORLD_DOMAIN`, `KAKAO_REST_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `WEB_ORIGIN`(web 프로젝트의 주소). `web` 프로젝트에 `VITE_API_BASE_URL`(api 프로젝트의 주소), `VITE_KAKAO_JS_KEY`. 입력 후 두 프로젝트를 다시 배포.
+- [ ] **Step 2 (사용자):** 환경변수 입력. `api` 프로젝트에 `VWORLD_KEY`, `VWORLD_DOMAIN`, `KAKAO_REST_KEY`, `DATABASE_URL`(Neon 연결, Vercel의 Neon 연동으로 자동 입력 가능), `BLOB_READ_WRITE_TOKEN`(api 프로젝트에 Blob 저장소를 연결하면 자동 입력), `WEB_ORIGIN`(web 프로젝트의 주소). `web` 프로젝트에 `VITE_API_BASE_URL`(api 프로젝트의 주소), `VITE_KAKAO_JS_KEY`. 입력 후 두 프로젝트를 다시 배포.
 - [ ] **Step 3 (사용자):** 카카오 디벨로퍼스의 JavaScript SDK 도메인에 web 주소를 추가. 브이월드 키에 등록한 서비스 주소가 `VWORLD_DOMAIN`과 같은지 확인.
 - [ ] **Step 4:** api 프로젝트의 함수 최대 실행 시간을 요금제가 허용하는 범위에서 60초 이상으로 설정. 배포 주소에서 '서울 송파구 올림픽로 393' 분석이 검색부터 엑셀 내려받기까지 되는지 확인하고, 분석 생성에 걸린 시간을 `docs/validation.md`에 적는다.
 - [ ] **Step 5 (사용자와 함께):** 검증 단지 3곳을 차례로 분석한다. 단지마다 윤곽 위치를 맞춘 뒤 `?truth=1`을 붙여 패널 어레이를 사람이 직접 따라 그리고, 아래 표를 `docs/validation.md`에 채운다.

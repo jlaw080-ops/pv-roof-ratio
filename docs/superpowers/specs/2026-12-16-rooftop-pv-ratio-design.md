@@ -117,6 +117,8 @@ Dec 16, 2026 @jlaw
 | [카카오 로컬 API 주소 검색](https://developers.kakao.com/docs/latest/ko/local/dev-guide) | 입력한 주소를 좌표로 바꾸기 | 무료 쿼터 안에서 사용 |
 | [카카오맵 지도 SDK](https://developers.kakao.com/docs/latest/ko/kakaomap/common) | 화면의 지도 표시 | 무료 쿼터 안에서 사용. 사용할 도메인 등록 필요 |
 | [Vercel의 NestJS 배포](https://vercel.com/docs/frameworks/backend/nestjs) | 서버 실행 | 별도 설정 없이 배포 가능 |
+| [Neon](https://neon.com) | 이력 데이터베이스(PostgreSQL) | 무료 플랜: 프로젝트당 저장 1 GB, 월 100 CU-시간 |
+| [Vercel Blob](https://vercel.com/docs/vercel-blob) | 분석 영상 보관(비공개 저장) | Hobby 무료: 저장 1 GB, 월 전송 10 GB |
 
 **인증키는 직접 발급받아 Vercel 환경변수에 입력합니다.** 필요한 키는 세 개입니다.
 
@@ -175,7 +177,7 @@ A는 반복 작업의 핵심인 윤곽 자동화가 빠져 목적에 맞지 않�
 | 분모는 건축물대장 건축면적 우선 | 사진에서 잰 옥상 면적보다 공식 수치가 정확 |
 | 단지 범위는 주소 필지의 건물을 자동 선택하고 사용자가 가감 | 단지가 여러 필지에 걸치거나 상가가 섞인 경우 대비 |
 | 건물 윤곽 데이터가 없을 때는 직접 그리기 | 신축 단지에서도 도구를 쓸 수 있게 |
-| 이력 저장은 관리형 데이터베이스 사용 | Vercel 서버는 파일을 보관하지 못함 |
+| 이력 저장은 관리형 데이터베이스 사용: Neon(데이터베이스) + Vercel Blob(분석 영상) | Vercel 서버는 파일을 보관하지 못함. 관리 화면을 Vercel로 모으기 위해 Supabase 대신 선택(2026-12-18 변경) |
 | 로그인 없이 시작 | 1차 버전은 본인·사내 사용을 전제 |
 
 **개발 단계에 맡기는 것**

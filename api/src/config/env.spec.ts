@@ -10,8 +10,8 @@ describe('loadEnv', () => {
       VWORLD_KEY: 'a',
       VWORLD_DOMAIN: 'b',
       KAKAO_REST_KEY: 'c',
-      SUPABASE_URL: 'd',
-      SUPABASE_SERVICE_ROLE_KEY: 'e',
+      DATABASE_URL: 'd',
+      BLOB_READ_WRITE_TOKEN: 'e',
       WEB_ORIGIN: 'f',
     };
     expect(loadEnv(src)).toEqual(src);
