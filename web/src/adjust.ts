@@ -1,0 +1,62 @@
+import type { AdjustState, GeoImage, Pt } from './types';
+
+// 모든 함수는 새 객체를 돌려주고 인자는 바꾸지 않는다.
+
+export function initialState(): AdjustState {
+  return { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+}
+
+function copy(s: AdjustState): AdjustState {
+  const offsets: Record<string, Pt> = {};
+  for (const [k, v] of Object.entries(s.offsets)) offsets[k] = [v[0], v[1]];
+  return { sensitivity: s.sensitivity, globalOffset: [s.globalOffset[0], s.globalOffset[1]], offsets, excludedIds: [...s.excludedIds] };
+}
+
+/** 반올림 후 −5~5로 자른다. */
+export function setSensitivity(s: AdjustState, n: number): AdjustState {
+  const c = copy(s);
+  const r = Math.round(Number.isFinite(n) ? n : 0);
+  c.sensitivity = Math.max(-5, Math.min(5, r)) + 0; // -0 방지
+  return c;
+}
+
+/** 한 동의 윤곽을 영상 픽셀 단위로 옮긴다(누적). */
+export function dragBuilding(s: AdjustState, id: string, dx: number, dy: number): AdjustState {
+  const c = copy(s);
+  const prev = c.offsets[id] ?? [0, 0];
+  c.offsets[id] = [prev[0] + dx, prev[1] + dy];
+  return c;
+}
+
+/** 모든 윤곽을 함께 옮긴다(누적). */
+export function dragAll(s: AdjustState, dx: number, dy: number): AdjustState {
+  const c = copy(s);
+  c.globalOffset = [c.globalOffset[0] + dx, c.globalOffset[1] + dy];
+  return c;
+}
+
+export function toggleExcluded(s: AdjustState, id: string): AdjustState {
+  const c = copy(s);
+  c.excludedIds = c.excludedIds.includes(id) ? c.excludedIds.filter((x) => x !== id) : [...c.excludedIds, id];
+  return c;
+}
+
+/**
+ * 포함된 동 중 윤곽 꼭짓점 일부가 영상 [0,width]×[0,height] 밖에 있는데도 비율이 계산된 동.
+ * 영상 밖 부분은 판정되지 않으므로 비율이 실제보다 작게 나올 수 있다.
+ */
+export function partlyOffImageIds(
+  geo: Pick<GeoImage, 'width' | 'height'>,
+  buildings: Array<{ id: string; ringPx: Pt[] }>,
+  results: Array<{ id: string; included: boolean; ratioArray: number | null }>,
+): string[] {
+  const ringOf = new Map(buildings.map((b) => [b.id, b.ringPx]));
+  const out: string[] = [];
+  for (const r of results) {
+    if (!r.included || r.ratioArray === null) continue;
+    const ring = ringOf.get(r.id);
+    if (!ring) continue;
+    if (ring.some(([x, y]) => x < 0 || y < 0 || x > geo.width || y > geo.height)) out.push(r.id);
+  }
+  return out;
+}

@@ -1,0 +1,13 @@
+export function pct(r: number | null): string {
+  if (r === null || !Number.isFinite(r)) return '계산 불가';
+  return `${(r * 100).toFixed(1)}%`;
+}
+
+export function m2(a: number): string {
+  return `${Math.round(a).toLocaleString('en-US')} ㎡`;
+}
+
+// api/src/export/xlsx.ts의 BUILDING_COLUMNS와 같은 순서(패키지를 넘어 가져오지 않고 그대로 옮김).
+export const BUILDING_COLUMNS = ['동', '포함', '건축면적(㎡)', '분모 기준', '옥상 영상면적(㎡)', '모듈 픽셀 면적(㎡)', '모듈 픽셀 비율', '어레이 외곽 면적(㎡)', '어레이 외곽 비율', '그림자 비율', '신뢰도'] as const;
+
+export const OFF_IMAGE_LABEL = '영상 일부 밖';

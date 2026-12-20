@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import AnalysisPage from './components/AnalysisPage';
 import NewAnalysis from './components/NewAnalysis';
 import { parseRoute, type Route } from './route';
 
@@ -30,7 +31,7 @@ export default function App() {
       </header>
       <main className="app-main">
         {route.name === 'new' && <NewAnalysis />}
-        {route.name === 'analysis' && <Placeholder text="분석 결과 화면을 준비하고 있습니다." />}
+        {route.name === 'analysis' && <AnalysisPage key={route.id} id={route.id} />}
         {route.name === 'report' && <Placeholder text="보고서 화면을 준비하고 있습니다." />}
         {route.name === 'history' && <Placeholder text="이력 화면을 준비하고 있습니다." />}
       </main>

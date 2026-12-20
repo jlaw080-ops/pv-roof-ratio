@@ -1,0 +1,50 @@
+import { describe, it, expect } from 'vitest';
+import { dragAll, dragBuilding, initialState, partlyOffImageIds, setSensitivity, toggleExcluded } from './adjust';
+import type { Pt } from './types';
+
+describe('adjust', () => {
+  it('상태를 바꾸되 원본은 그대로 둔다', () => {
+    const s0 = initialState();
+    expect(s0).toEqual({ sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] });
+    expect(setSensitivity(s0, 7).sensitivity).toBe(5);
+    expect(setSensitivity(s0, -2.4).sensitivity).toBe(-2);
+    expect(setSensitivity(s0, -9).sensitivity).toBe(-5);
+    const s1 = dragBuilding(dragBuilding(s0, 'a', 3, -2), 'a', 1, 1);
+    expect(s1.offsets).toEqual({ a: [4, -1] });
+    expect(dragAll(s1, 10, 0).globalOffset).toEqual([10, 0]);
+    expect(dragAll(s1, 10, 0).offsets).toEqual({ a: [4, -1] });
+    expect(toggleExcluded(s0, 'a').excludedIds).toEqual(['a']);
+    expect(toggleExcluded(toggleExcluded(s0, 'a'), 'a').excludedIds).toEqual([]);
+    expect(s0).toEqual(initialState());
+  });
+
+  it('이동 결과가 원본 offsets 객체를 공유하지 않는다', () => {
+    const s1 = dragBuilding(initialState(), 'a', 1, 1);
+    const s2 = dragBuilding(s1, 'a', 1, 1);
+    expect(s1.offsets).toEqual({ a: [1, 1] });
+    expect(s2.offsets).toEqual({ a: [2, 2] });
+  });
+});
+
+describe('partlyOffImageIds', () => {
+  const inside: Pt[] = [[1, 1], [9, 1], [9, 9]];
+  const outside: Pt[] = [[-2, 1], [9, 1], [9, 9]];
+  const geo = { width: 10, height: 10 };
+  it('포함된 동 중 윤곽 일부가 영상 밖이고 비율이 있는 동만 고른다', () => {
+    const buildings = [
+      { id: 'a', ringPx: inside },
+      { id: 'b', ringPx: outside },
+      { id: 'c', ringPx: outside },
+      { id: 'd', ringPx: outside },
+      { id: 'e', ringPx: [[0, 0], [10, 0], [10, 10]] as Pt[] },
+    ];
+    const results = [
+      { id: 'a', included: true, ratioArray: 0.1 },
+      { id: 'b', included: true, ratioArray: 0.2 },
+      { id: 'c', included: true, ratioArray: null },
+      { id: 'd', included: false, ratioArray: 0.2 },
+      { id: 'e', included: true, ratioArray: 0.2 },
+    ];
+    expect(partlyOffImageIds(geo, buildings, results)).toEqual(['b']);
+  });
+});

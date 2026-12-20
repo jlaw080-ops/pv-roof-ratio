@@ -10,3 +10,9 @@ describe('parseRoute', () => {
     expect(parseRoute('#/없는주소')).toEqual({ name: 'new' });
   });
 });
+
+describe('parseRoute with query in hash', () => {
+  it('해시 뒤의 ?쿼리는 화면 판정에서 뺀다', () => {
+    expect(parseRoute('#/a/abc?truth=1')).toEqual({ name: 'analysis', id: 'abc' });
+  });
+});
