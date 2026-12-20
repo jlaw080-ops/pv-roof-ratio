@@ -9,6 +9,7 @@
    - `DATABASE_URL`: Storage 탭에서 Neon을 연결하면 자동 입력
    - `BLOB_READ_WRITE_TOKEN`: Storage 탭에서 Blob 저장소(Private)를 api 프로젝트에 연결하면 자동 입력
    - `WEB_ORIGIN`: web 프로젝트 주소(예: `https://pv-roof-ratio-web.vercel.app`, 끝에 `/` 없이)
+     - CORS는 이 production web 주소 하나만 허용하므로, web의 미리보기(Preview) 배포 주소에서는 api 호출이 막힙니다. 끝의 `/`와 앞뒤 공백은 코드에서도 잘라 내지만 처음부터 `/` 없이 넣어 주세요.
 4. **web 환경변수**: `VITE_API_BASE_URL`(api 프로젝트 주소, 끝에 `/` 없이), `VITE_KAKAO_JS_KEY`.
 5. 두 프로젝트 모두 Deployments → 최신 배포 → Redeploy (환경변수는 다시 배포해야 반영됨).
 6. 카카오 디벨로퍼스 → 앱 → 플랫폼 → Web → 사이트 도메인에 web 주소 추가.

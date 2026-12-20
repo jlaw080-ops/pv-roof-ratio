@@ -48,6 +48,6 @@ export function configureApp(app: INestApplication, webOrigin: string): void {
   // 단지의 건물 윤곽 목록이 기본 한도(100kb)를 넘을 수 있다.
   (app as NestExpressApplication).useBodyParser('json', { limit: JSON_BODY_LIMIT });
   app.setGlobalPrefix('api');
-  app.enableCors({ origin: webOrigin });
+  app.enableCors({ origin: webOrigin.trim().replace(/\/+$/, '') });
   app.useGlobalFilters(new MessageOnlyExceptionFilter());
 }

@@ -212,6 +212,7 @@ export class VworldClient {
     private readonly key: string,
     private readonly domain: string,
     private readonly fetchFn: typeof fetch = fetch,
+    private readonly tileTimeoutMs: number = TIMEOUT_MS,
   ) {}
 
   /** URL에 키가 들어 있으므로 오류 메시지에 URL을 싣지 않는다. */
@@ -253,16 +254,20 @@ export class VworldClient {
     return { pnu: str(feat.properties?.[PARCEL_FIELD.pnu]), rings };
   }
 
-  async getTile(z: number, x: number, y: number): Promise<Buffer> {
+  /** signal: 호출 측의 전체 기한. 끝나면 재시도하지 않고 바로 실패한다. */
+  async getTile(z: number, x: number, y: number, signal?: AbortSignal): Promise<Buffer> {
     for (let attempt = 1; attempt <= TILE_ATTEMPTS; attempt++) {
+      if (signal?.aborted) break;
       try {
+        const perTry = AbortSignal.timeout(this.tileTimeoutMs);
         const res = await this.fetchFn(tileUrl(z, x, y, this.key), {
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+          signal: signal ? AbortSignal.any([signal, perTry]) : perTry,
         });
         const type = res.headers.get('content-type') ?? '';
         if (res.ok && type.startsWith('image/')) {
           return Buffer.from(await res.arrayBuffer());
         }
+        await res.body?.cancel().catch(() => {});
       } catch {
         // 재시도
       }

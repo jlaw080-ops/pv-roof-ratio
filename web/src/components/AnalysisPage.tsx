@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { dragAll, dragBuilding, partlyOffImageIds, setSensitivity, toggleExcluded } from '../adjust';
+import { dragAll, dragBuilding, partlyOffImageIds, resetOffsets, setSensitivity, toggleExcluded } from '../adjust';
 import { ApiError, apiUrl, getAnalysis, runAnalysis, xlsxUrl } from '../api';
 import { analysisHash } from '../route';
 import { isTruthMode, polygonAreaM2 } from '../truth';
@@ -119,6 +119,14 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
     void submit(next);
   }
 
+  function onResetOffsets() {
+    const cur = stateRef.current;
+    if (cur.globalOffset[0] === 0 && cur.globalOffset[1] === 0 && Object.keys(cur.offsets).length === 0) return;
+    const next = resetOffsets(cur);
+    updateState(next);
+    void submit(next);
+  }
+
   // 응답을 기다리는 동안에도 윤곽이 놓은 자리에 머물도록, 아직 반영 안 된 이동량만큼 더해 그린다.
   const rings: CanvasRing[] = view.buildings.map((b) => {
     const [ax, ay] = totalOffset(state, b.id);
@@ -151,6 +159,11 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
           >
             윤곽 위치 맞추기
           </button>
+          {adjustMode && (
+            <button type="button" className="secondary" onClick={onResetOffsets}>
+              위치 초기화
+            </button>
+          )}
           {truthEnabled && (
             <>
               <button

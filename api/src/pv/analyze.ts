@@ -39,7 +39,7 @@ export function analyzeBuildings(
     const arrayAreaM2 = arrPx * a2;
     const base = { id: it.id, roofAreaM2: roofPx * a2, moduleAreaM2, arrayAreaM2 };
     if (roofPx === 0 || it.denominatorM2 <= 0) {
-      return { ...base, ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: true };
+      return { ...base, ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: false };
     }
     for (let i = 0; i < roof.length; i++) {
       if (!roof[i]) continue;

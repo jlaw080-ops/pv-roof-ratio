@@ -70,7 +70,7 @@ export default function NewAnalysis() {
     setRunError(null);
     try {
       const chosen = buildings.filter((b) => selectedIds.includes(b.id));
-      const view = await createAnalysis(address || addressName || '', chosen);
+      const view = await createAnalysis(address, chosen);
       window.location.hash = analysisHash(view.id);
     } catch (e) {
       setRunError(messageOf(e)); // 선택은 그대로 둔다.

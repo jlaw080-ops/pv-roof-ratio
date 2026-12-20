@@ -36,7 +36,7 @@ describe('analyzeBuildings', () => {
       { id: 'a', ringPx: sq, denominatorM2: 100 },
       { id: 'b', ringPx: translateRing(sq, 100, 0), denominatorM2: 100 },
     ], 1, M);
-    expect(out.metrics[1]).toMatchObject({ ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: true });
+    expect(out.metrics[1]).toMatchObject({ ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: false });
     expect(out.totals).toMatchObject({ denominatorM2: 100, ratioArray: 0.49 });
   });
 

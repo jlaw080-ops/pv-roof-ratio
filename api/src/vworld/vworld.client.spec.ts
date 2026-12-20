@@ -214,4 +214,30 @@ describe('VworldClient', () => {
     expect(String(err.message)).not.toContain('SECRETKEY');
     expect(bad).toHaveBeenCalledTimes(3);
   });
+  it('getTile stops retrying once the caller signal aborts, without leaking the key', async () => {
+    const hang = vi.fn(
+      (_u: string, init: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          init.signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        }),
+    );
+    const c = new VworldClient('SECRETKEY', 'd', hang as unknown as typeof fetch, 10_000);
+    const t0 = Date.now();
+    const err = await c.getTile(19, 1, 2, AbortSignal.timeout(30)).catch((e) => e);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(err).toBeInstanceOf(TileFetchError);
+    expect(String(err.message)).not.toContain('SECRETKEY');
+    expect(hang).toHaveBeenCalledTimes(1);
+  });
+  it('getTile per-try timeout is injectable', async () => {
+    const hang = vi.fn(
+      (_u: string, init: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          init.signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        }),
+    );
+    const err = await new VworldClient('K', 'd', hang as unknown as typeof fetch, 10).getTile(19, 1, 2).catch((e) => e);
+    expect(err).toBeInstanceOf(TileFetchError);
+    expect(hang).toHaveBeenCalledTimes(3);
+  });
 });

@@ -35,6 +35,14 @@ export function dragAll(s: AdjustState, dx: number, dy: number): AdjustState {
   return c;
 }
 
+/** 윤곽 이동(전체·동별)만 되돌린다. 민감도와 제외 목록은 그대로. */
+export function resetOffsets(s: AdjustState): AdjustState {
+  const c = copy(s);
+  c.globalOffset = [0, 0];
+  c.offsets = {};
+  return c;
+}
+
 export function toggleExcluded(s: AdjustState, id: string): AdjustState {
   const c = copy(s);
   c.excludedIds = c.excludedIds.includes(id) ? c.excludedIds.filter((x) => x !== id) : [...c.excludedIds, id];

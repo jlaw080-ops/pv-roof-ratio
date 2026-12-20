@@ -4,6 +4,7 @@ import type { RgbImage } from '../pv/classify.js';
 import { TileFetchError } from '../vworld/vworld.client.js';
 import {
   bboxOfBuildings,
+  encodeWithinLimit,
   ImageTooLargeError,
   StitchService,
   type TileSource,
@@ -147,5 +148,55 @@ describe('bboxOfBuildings', () => {
   });
   it('빈 목록은 오류', () => {
     expect(() => bboxOfBuildings([], 10)).toThrow();
+  });
+});
+
+describe('StitchService deadline', () => {
+  it('타일이 매달리면 기한 안에 TileFetchError', async () => {
+    let seen: AbortSignal | undefined;
+    const hang: TileSource = {
+      getTile: (_z, _x, _y, signal) => {
+        seen = signal;
+        return new Promise<Buffer>(() => {});
+      },
+    };
+    const t0 = Date.now();
+    await expect(
+      new StitchService(hang, { deadlineMs: 50 }).stitch(box, 1),
+    ).rejects.toBeInstanceOf(TileFetchError);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(seen?.aborted).toBe(true);
+  });
+});
+
+describe('encodeWithinLimit', () => {
+  it('q80이 한도 안이면 그대로', async () => {
+    const qs: number[] = [];
+    const out = await encodeWithinLimit(async (q) => {
+      qs.push(q);
+      return Buffer.alloc(10);
+    }, 100);
+    expect(out.length).toBe(10);
+    expect(qs).toEqual([80]);
+  });
+  it('크면 q70, q60 순으로 낮춘다', async () => {
+    const qs: number[] = [];
+    const sizes: Record<number, number> = { 80: 300, 70: 150, 60: 90 };
+    const out = await encodeWithinLimit(async (q) => {
+      qs.push(q);
+      return Buffer.alloc(sizes[q]!);
+    }, 100);
+    expect(qs).toEqual([80, 70, 60]);
+    expect(out.length).toBe(90);
+  });
+  it('q60도 크면 ImageTooLargeError', async () => {
+    await expect(
+      encodeWithinLimit(async () => Buffer.alloc(200), 100),
+    ).rejects.toBeInstanceOf(ImageTooLargeError);
+  });
+  it('StitchService도 한도를 넘으면 ImageTooLargeError', async () => {
+    await expect(
+      new StitchService(colorTiles(), { maxJpegBytes: 10 }).stitch(box, 1),
+    ).rejects.toBeInstanceOf(ImageTooLargeError);
   });
 });

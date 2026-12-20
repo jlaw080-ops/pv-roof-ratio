@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dragAll, dragBuilding, initialState, partlyOffImageIds, setSensitivity, toggleExcluded } from './adjust';
+import { dragAll, dragBuilding, initialState, partlyOffImageIds, resetOffsets, setSensitivity, toggleExcluded } from './adjust';
 import type { Pt } from './types';
 
 describe('adjust', () => {
@@ -46,5 +46,16 @@ describe('partlyOffImageIds', () => {
       { id: 'e', included: true, ratioArray: 0.2 },
     ];
     expect(partlyOffImageIds(geo, buildings, results)).toEqual(['b']);
+  });
+});
+
+describe('resetOffsets', () => {
+  it('이동만 되돌리고 민감도와 제외 목록은 둔다', () => {
+    const s = toggleExcluded(dragBuilding(dragAll(setSensitivity(initialState(), 2), 5, -3), 'a', 1, 1), 'b');
+    const r = resetOffsets(s);
+    expect(r).toEqual({ sensitivity: 2, globalOffset: [0, 0], offsets: {}, excludedIds: ['b'] });
+    expect(s.offsets).toEqual({ a: [1, 1] });
+    expect(s.globalOffset).toEqual([5, -3]);
+    expect(r.excludedIds).not.toBe(s.excludedIds);
   });
 });

@@ -130,13 +130,13 @@ describe('AnalysesController', () => {
 
     // 윤곽을 영상 밖으로 끌어냄
     const off = await request(server).post(`/api/analyses/${id}/run`).send({ ...base, offsets: { a: [100, 0] } }).expect(200);
-    expect(off.body.results[0]).toMatchObject({ ratioModule: null, lowConfidence: true });
+    expect(off.body.results[0]).toMatchObject({ ratioModule: null, lowConfidence: false });
     expect(off.body.buildings[0].ringPx[0][0]).toBeCloseTo(102, 3);
 
     // 상태가 저장되어 다시 열면 그대로
     const again = await request(server).get(`/api/analyses/${id}`).expect(200);
     expect(again.body.state.offsets).toEqual({ a: [100, 0] });
-    expect(again.body.results[0]).toMatchObject({ ratioModule: null, lowConfidence: true });
+    expect(again.body.results[0]).toMatchObject({ ratioModule: null, lowConfidence: false });
     expect(again.body.maskPng.startsWith('data:image/png;base64,')).toBe(true);
 
     // 건축면적 속성이 없는 건물

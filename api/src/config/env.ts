@@ -19,8 +19,9 @@ const ENV_NAMES: (keyof Env)[] = [
 export function loadEnv(source: Record<string, string | undefined>): Env {
   const env = {} as Env;
   for (const name of ENV_NAMES) {
-    const value = source[name];
-    if (value === undefined || value === '') {
+    let value = source[name]?.trim() ?? '';
+    if (name === 'WEB_ORIGIN') value = value.replace(/\/+$/, '');
+    if (value === '') {
       throw new Error(`Missing env: ${name}`);
     }
     env[name] = value;
