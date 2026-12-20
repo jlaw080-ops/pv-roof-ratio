@@ -1,0 +1,39 @@
+// 브이월드 요청 규격 (작업 1에서 실제 호출로 확인, docs/api-notes.md 참고)
+
+/** 실제로 받아 본 최대 확대 단계. 19단계에서 1픽셀 ≈ 0.24 m(서울). 20 이상은 확인하지 않음. */
+export const MAX_ZOOM = 19;
+
+/** 건물 요청 한 페이지 크기. 응답의 page.total로 남은 페이지를 안다. */
+export const PAGE_SIZE = 1000;
+
+/** 건물 속성(LT_C_BLDGINFO)의 실제 필드 이름. 값은 모두 문자열로 온다. */
+export const FIELD = {
+  /** 건물 레이어에는 필지 번호가 없다. 필지는 연속지적도 레이어로 따로 확인한다. */
+  pnu: null,
+  name: 'bld_nm',
+  dong: 'dong_nm',
+  /** 건축면적(㎡). 값이 "0"이거나 빈 건물이 많다(표본 368건 중 184건). */
+  buildingAreaM2: 'archarea',
+} as const;
+
+const BASE = 'https://api.vworld.kr/req';
+
+/** 위성영상 타일 (WMTS, 순서 z/y/x, 256×256 JPEG). */
+export function tileUrl(z: number, x: number, y: number, key: string): string {
+  return `${BASE}/wmts/1.0.0/${key}/Satellite/${z}/${y}/${x}.jpeg`;
+}
+
+/** 건물 윤곽과 속성. 좌표는 [경도, 위도], 도형은 MultiPolygon. */
+export function buildingsUrl(
+  bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
+  key: string,
+  domain: string,
+  page: number,
+): string {
+  const box = [bbox.minLon, bbox.minLat, bbox.maxLon, bbox.maxLat].join(',');
+  return (
+    `${BASE}/data?service=data&request=GetFeature&data=LT_C_BLDGINFO` +
+    `&key=${key}&domain=${encodeURIComponent(domain)}` +
+    `&geomFilter=BOX(${box})&crs=EPSG:4326&format=json&size=${PAGE_SIZE}&page=${page}`
+  );
+}

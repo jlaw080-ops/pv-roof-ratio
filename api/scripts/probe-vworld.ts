@@ -93,6 +93,76 @@ async function main() {
     console.log('응답 구조 확인 필요. 최상위 키:', Object.keys(bJson ?? {}).join(', '));
   }
 
+  // 2-1. 연속지적도: 입력 좌표가 속한 필지 (건물 레이어에 필지 번호가 없어서 확인)
+  const pUrl =
+    `https://api.vworld.kr/req/data?service=data&request=GetFeature&data=LP_PA_CBND_BUBUN` +
+    `&key=${env.VWORLD_KEY}&domain=${encodeURIComponent(env.VWORLD_DOMAIN)}` +
+    `&geomFilter=POINT(${lon} ${lat})&crs=EPSG:4326&format=json&size=10&page=1`;
+  const pr = await fetch(pUrl).catch((e) => {
+    console.error(`[경고] 필지 요청 네트워크 오류 (${redact((e as Error).message)})`);
+    return null;
+  });
+  if (pr) {
+    const text = await pr.text();
+    writeFileSync(resolve(fixtures, 'vworld-parcel.json'), text);
+    let pJson: any = null;
+    try { pJson = JSON.parse(text); } catch { /* 아래에서 안내 */ }
+    const parcels = pJson?.response?.result?.featureCollection?.features ?? [];
+    console.log(`필지 요청: HTTP ${pr.status}, status=${pJson?.response?.status ?? '?'}, 필지 ${parcels.length}건`);
+    if (parcels[0]) {
+      const props = parcels[0].properties ?? {};
+      console.log('필지 속성 이름:', Object.keys(props).join(', '));
+      console.log('필지 번호(pnu):', props.pnu ?? '(없음)', '/ 지번:', props.addr ?? props.jibun ?? '(없음)');
+      const polys: number[][][][] = parcels[0].geometry?.type === 'Polygon'
+        ? [parcels[0].geometry.coordinates] : parcels[0].geometry?.coordinates ?? [];
+      const inside = (x: number, y: number) => polys.some((poly) => {
+        const r = poly[0]; let c = false;
+        for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+          if ((r[i][1] > y) !== (r[j][1] > y) && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+        }
+        return c;
+      });
+      const names: string[] = [];
+      for (const f of features) {
+        const ring = f.geometry?.coordinates?.[0]?.[0] ?? [];
+        if (!ring.length) continue;
+        const cx = ring.reduce((a: number, p: number[]) => a + p[0], 0) / ring.length;
+        const cy = ring.reduce((a: number, p: number[]) => a + p[1], 0) / ring.length;
+        if (inside(cx, cy)) names.push(`${f.properties?.bld_nm ?? ''} ${f.properties?.dong_nm ?? ''}`.trim() || '(이름 없음)');
+      }
+      console.log(`이 필지 안에 중심이 있는 건물: ${names.length}건 → ${names.join(', ')}`);
+    } else {
+      console.log('필지 응답 앞부분:', redact(text).slice(0, 300));
+    }
+  }
+
+  // 2-2. 단지 영상 확인용: 입력 좌표 둘레 250 m의 19단계 타일을 받아 브라우저로 볼 수 있는 파일로 저장
+  //      (영상 저장 약관을 확인하기 전이므로 GitHub에 올라가지 않는 probe-out 폴더에 둔다)
+  const out = resolve(here, '../probe-out');
+  mkdirSync(out, { recursive: true });
+  const R = 250;
+  const mLat = R / 111320;
+  const mLon = R / (111320 * Math.cos((lat * Math.PI) / 180));
+  const a = tileXY(lon - mLon, lat + mLat, 19);
+  const bt = tileXY(lon + mLon, lat - mLat, 19);
+  const jobs: Array<{ x: number; y: number }> = [];
+  for (let y = a.y; y <= bt.y; y++) for (let x = a.x; x <= bt.x; x++) jobs.push({ x, y });
+  let failed = 0;
+  for (let i = 0; i < jobs.length; i += 6) {
+    await Promise.all(jobs.slice(i, i + 6).map(async ({ x, y }) => {
+      const r = await fetch(`https://api.vworld.kr/req/wmts/1.0.0/${env.VWORLD_KEY}/Satellite/19/${y}/${x}.jpeg`).catch(() => null);
+      if (!r || !r.ok) { failed++; return; }
+      writeFileSync(resolve(out, `${x}_${y}.jpeg`), Buffer.from(await r.arrayBuffer()));
+    }));
+  }
+  const cells = jobs.map(({ x, y }) =>
+    `<img src="${x}_${y}.jpeg" style="position:absolute;left:${(x - a.x) * 256}px;top:${(y - a.y) * 256}px;width:256px;height:256px">`).join('\n');
+  writeFileSync(resolve(out, 'mosaic.html'),
+    `<!doctype html><meta charset="utf-8"><title>브이월드 19단계 영상 확인</title>` +
+    `<p>입력 주소 둘레 약 ${R} m, 19단계 타일 ${jobs.length}장 (실패 ${failed}장)</p>` +
+    `<div style="position:relative;width:${(bt.x - a.x + 1) * 256}px;height:${(bt.y - a.y + 1) * 256}px">${cells}</div>`);
+  console.log(`단지 영상: 타일 ${jobs.length}장 중 ${jobs.length - failed}장 저장 → api/probe-out/mosaic.html 을 브라우저로 열어 보세요`);
+
   // 3. 타일 z19, z18
   for (const z of [19, 18]) {
     const { x, y } = tileXY(lon, lat, z);
