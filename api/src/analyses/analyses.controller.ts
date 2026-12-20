@@ -8,6 +8,7 @@ import {
   Post,
   StreamableFile,
 } from '@nestjs/common';
+import { buildWorkbook } from '../export/xlsx.js';
 import type { AdjustState, AnalysisSummary, AnalysisView, Building } from '../types.js';
 import { AnalysesService } from './analyses.service.js';
 
@@ -94,6 +95,17 @@ export class AnalysesController {
   async image(@Param('id') id: string): Promise<StreamableFile> {
     const jpeg = await this.service.image(id);
     return new StreamableFile(jpeg, { type: 'image/jpeg', length: jpeg.length });
+  }
+
+  @Get(':id/export.xlsx')
+  async exportXlsx(@Param('id') id: string): Promise<StreamableFile> {
+    const view = await this.service.get(id);
+    const buf = await buildWorkbook(view);
+    return new StreamableFile(buf, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: `attachment; filename="pv-ratio-${id.slice(0, 8)}.xlsx"`,
+      length: buf.length,
+    });
   }
 
   @Get(':id')

@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import ExcelJS from 'exceljs';
 import sharp from 'sharp';
 import request from 'supertest';
 import { BAD_JSON_MESSAGE, TOO_LARGE_BODY_MESSAGE, configureApp } from '../app.setup.js';
@@ -274,5 +275,23 @@ describe('AnalysesController', () => {
     const res = await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100)] }).expect(201);
     const img = await request(server).get(`/api/analyses/${res.body.id}/image`).set('Origin', ORIGIN).expect(200);
     expect(img.headers['access-control-allow-origin']).toBe(ORIGIN);
+  });
+
+  it('GET /:id/export.xlsx downloads a workbook (not captured by /:id)', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100)] }).expect(201);
+    const id: string = res.body.id;
+    const x = await request(server).get(`/api/analyses/${id}/export.xlsx`)
+      .buffer(true).parse((r, cb) => {
+        const chunks: Buffer[] = [];
+        r.on('data', (c: Buffer) => chunks.push(c));
+        r.on('end', () => cb(null, Buffer.concat(chunks)));
+      }).expect(200);
+    expect(x.headers['content-type']).toMatch(/^application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet/);
+    expect(x.headers['content-disposition']).toBe(`attachment; filename="pv-ratio-${id.slice(0, 8)}.xlsx"`);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(x.body as Buffer);
+    expect(wb.getWorksheet('동별')!.getCell('A2').value).toBe('a동');
+    await request(server).get('/api/analyses/00000000-0000-0000-0000-000000000000/export.xlsx').expect(404)
+      .expect({ message: '분석 기록을 찾지 못했습니다.' });
   });
 });
