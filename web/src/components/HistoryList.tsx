@@ -39,7 +39,7 @@ export default function HistoryList() {
               const href = analysisHash(a.id);
               return (
                 // 행 어디를 눌러도 열린다. 키보드는 주소 칸의 링크로(Tab → Enter).
-                <tr key={a.id} className="history-row" onClick={() => { window.location.hash = href; }}>
+                <tr key={a.id} className="history-row" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) return; window.location.hash = href; }}>
                   <td><a href={href}>{a.address}</a></td>
                   <td>{seoulDate(a.createdAt)}</td>
                   <td>{pct(a.ratioArray)}</td>
