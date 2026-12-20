@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 
 export const GENERIC_ERROR_MESSAGE = '서버 오류가 발생했습니다.';
+export const BAD_JSON_MESSAGE = '요청 본문을 읽지 못했습니다. 형식을 확인해 주세요.';
 
 /** 모든 오류 응답 본문을 정확히 { message } 하나로 만든다. */
 @Catch()
@@ -14,6 +15,11 @@ export class MessageOnlyExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse();
     if (exception instanceof HttpException) {
+      // 잘못된 JSON 본문: 어댑터가 body-parser의 SyntaxError를 400으로 바꿔 넘긴다.
+      if (exception.cause instanceof SyntaxError) {
+        res.status(exception.getStatus()).json({ message: BAD_JSON_MESSAGE });
+        return;
+      }
       const body = exception.getResponse();
       const message =
         typeof body === 'string'

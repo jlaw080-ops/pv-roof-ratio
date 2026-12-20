@@ -1,0 +1,233 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import sharp from 'sharp';
+import request from 'supertest';
+import { BAD_JSON_MESSAGE, configureApp } from '../app.setup.js';
+import { ConfigModule, ENV } from '../config/config.module.js';
+import { globalPxToLonLat, type GeoImage, type Pt } from '../geo/tile-math.js';
+import { ImageTooLargeError, StitchService } from '../imagery/stitch.service.js';
+import { DISCLAIMER, NOTICE } from '../notices.js';
+import type { RgbImage } from '../pv/classify.js';
+import type { Building } from '../types.js';
+import { TileFetchError } from '../vworld/vworld.client.js';
+import { ANALYSES_REPOSITORY, InMemoryAnalysesRepository } from './analyses.repository.js';
+import { AnalysesModule } from './analyses.module.js';
+
+const ORIGIN = 'http://localhost:5173';
+const dummyEnv = {
+  VWORLD_KEY: 'v',
+  VWORLD_DOMAIN: 'd',
+  KAKAO_REST_KEY: 'k',
+  DATABASE_URL: 'db',
+  BLOB_READ_WRITE_TOKEN: 't',
+  WEB_ORIGIN: ORIGIN,
+};
+
+// 작업 5의 장면: 20×20 배경에 (5,5)~(9,9) 5×5 모듈.
+function solid(w: number, h: number, [r, g, b]: [number, number, number]): RgbImage {
+  const data = new Uint8Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) data.set([r, g, b], 3 * i);
+  return { width: w, height: h, data };
+}
+function scene(): RgbImage {
+  const img = solid(20, 20, [116, 114, 88]);
+  for (let y = 5; y <= 9; y++) for (let x = 5; x <= 9; x++) img.data.set([75, 100, 95], 3 * (y * 20 + x));
+  return img;
+}
+
+// 서울 근처의 19단계 전역 픽셀 원점.
+const X0 = 114_457_856;
+const Y0 = 52_007_168;
+const ZOOM = 19;
+
+function fakeStitch() {
+  const geo: GeoImage = { zoom: ZOOM, originX: X0, originY: Y0, width: 20, height: 20, mPerPx: 1 };
+  let nextError: Error | null = null;
+  const fake = {
+    calls: 0,
+    failWith(err: Error) {
+      nextError = err;
+    },
+    async stitch() {
+      fake.calls++;
+      if (nextError) {
+        const e = nextError;
+        nextError = null;
+        throw e;
+      }
+      const image = scene();
+      // 무손실에 가깝게 인코딩해 저장 영상을 다시 읽어도 판정이 같게 한다.
+      const jpeg = await sharp(Buffer.from(image.data), { raw: { width: 20, height: 20, channels: 3 } })
+        .jpeg({ quality: 100, chromaSubsampling: '4:4:4' })
+        .toBuffer();
+      return { image, geo, jpeg };
+    },
+  };
+  return fake;
+}
+
+const SQ: Pt[] = [[2, 2], [12, 2], [12, 12], [2, 12]];
+function bld(id: string, area: number | null): Building {
+  const ring = SQ.map(([x, y]) => globalPxToLonLat([X0 + x, Y0 + y], ZOOM));
+  return { id, name: `${id}동`, pnu: null, ring: [...ring, ring[0]!], officialAreaM2: area, source: 'vworld', approvalDate: null };
+}
+
+describe('AnalysesController', () => {
+  let app: INestApplication;
+  let stitch: ReturnType<typeof fakeStitch>;
+  let server: ReturnType<INestApplication['getHttpServer']>;
+
+  beforeEach(async () => {
+    stitch = fakeStitch();
+    const moduleRef = await Test.createTestingModule({ imports: [ConfigModule, AnalysesModule] })
+      .overrideProvider(ENV)
+      .useValue(dummyEnv)
+      .overrideProvider(StitchService)
+      .useValue(stitch)
+      .overrideProvider(ANALYSES_REPOSITORY)
+      .useValue(new InMemoryAnalysesRepository())
+      .compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app, ORIGIN);
+    await app.init();
+    server = app.getHttpServer();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('creates, re-runs, reopens and lists an analysis', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: '테스트 주소', buildings: [bld('a', 100)] }).expect(201);
+    expect(res.body.totals.ratioModule).toBeCloseTo(0.25, 5);
+    expect(res.body.totals.ratioArray).toBeCloseTo(0.49, 5);
+    expect(res.body.results[0]).toMatchObject({ denominatorSource: 'official', denominatorM2: 100, included: true, name: 'a동' });
+    expect(res.body.maskPng.startsWith('data:image/png;base64,')).toBe(true);
+    expect(res.body.notice).toContain('브이월드');
+    expect(res.body.notice).toBe(NOTICE);
+    expect(res.body.disclaimer).toBe(DISCLAIMER);
+    expect(res.body.address).toBe('테스트 주소');
+    const id = res.body.id;
+    expect(res.body.imageUrl).toBe(`/api/analyses/${id}/image`);
+    expect(res.body.state).toEqual({ sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] });
+    const ringPx = res.body.buildings[0].ringPx as Pt[];
+    expect(ringPx[0]![0]).toBeCloseTo(2, 3);
+    expect(ringPx[0]![1]).toBeCloseTo(2, 3);
+
+    // 다시 계산은 저장된 영상을 쓴다
+    const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+    const rerun = await request(server).post(`/api/analyses/${id}/run`).send(base).expect(200);
+    expect(stitch.calls).toBe(1);
+    expect(rerun.body.totals.ratioArray).toBeCloseTo(0.49, 5);
+
+    // 동 제외
+    const ex = await request(server).post(`/api/analyses/${id}/run`).send({ ...base, excludedIds: ['a'] }).expect(200);
+    expect(ex.body.results[0]).toMatchObject({ included: false, ratioArray: null });
+    expect(ex.body.totals.ratioArray).toBeNull();
+
+    // 윤곽을 영상 밖으로 끌어냄
+    const off = await request(server).post(`/api/analyses/${id}/run`).send({ ...base, offsets: { a: [100, 0] } }).expect(200);
+    expect(off.body.results[0]).toMatchObject({ ratioModule: null, lowConfidence: true });
+    expect(off.body.buildings[0].ringPx[0][0]).toBeCloseTo(102, 3);
+
+    // 상태가 저장되어 다시 열면 그대로
+    const again = await request(server).get(`/api/analyses/${id}`).expect(200);
+    expect(again.body.state.offsets).toEqual({ a: [100, 0] });
+    expect(again.body.results[0]).toMatchObject({ ratioModule: null, lowConfidence: true });
+    expect(again.body.maskPng.startsWith('data:image/png;base64,')).toBe(true);
+
+    // 건축면적 속성이 없는 건물
+    const fp = await request(server).post('/api/analyses').send({ address: 'x', buildings: [{ ...bld('b', 100), officialAreaM2: null }] }).expect(201);
+    expect(fp.body.results[0].denominatorSource).toBe('footprint');
+    expect(fp.body.results[0].denominatorM2).toBeGreaterThan(0);
+
+    const list = (await request(server).get('/api/analyses').expect(200)).body;
+    expect(list[0]).toHaveProperty('ratioArray');
+    expect(list.map((s: { id: string }) => s.id)).toEqual([fp.body.id, id]);
+    expect(list[1]).toMatchObject({ address: '테스트 주소', ratioArray: null });
+  });
+
+  it('mask PNG has the image size, red module and array pixels', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100)] }).expect(201);
+    const png = Buffer.from(res.body.maskPng.slice('data:image/png;base64,'.length), 'base64');
+    const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
+    expect(info).toMatchObject({ width: 20, height: 20, channels: 4 });
+    const px = (x: number, y: number) => Array.from(data.subarray(4 * (y * 20 + x), 4 * (y * 20 + x) + 4));
+    expect(px(7, 7)).toEqual([255, 0, 0, 200]); // 모듈
+    expect(px(4, 4)).toEqual([255, 0, 0, 90]); // 외곽(팽창 테두리)
+    expect(px(0, 0)[3]).toBe(0); // 투명
+  });
+
+  it('serves the stored image as image/jpeg', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100)] }).expect(201);
+    const img = await request(server).get(`/api/analyses/${res.body.id}/image`).expect(200);
+    expect(img.headers['content-type']).toMatch(/^image\/jpeg/);
+    const meta = await sharp(img.body as Buffer).metadata();
+    expect(meta).toMatchObject({ format: 'jpeg', width: 20, height: 20 });
+    await request(server).get('/api/analyses/00000000-0000-0000-0000-000000000000/image').expect(404)
+      .expect({ message: '분석 기록을 찾지 못했습니다.' });
+  });
+
+  it('returns guidance messages on errors', async () => {
+    await request(server).post('/api/analyses').send({ address: 'x', buildings: [] }).expect(400)
+      .expect({ message: '분석할 건물을 한 개 이상 선택해 주세요.' });
+    stitch.failWith(new ImageTooLargeError());
+    await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100)] }).expect(422)
+      .expect({ message: '단지가 너무 넓어 한 번에 분석할 수 없습니다. 건물 선택을 줄여 다시 시도해 주세요.' });
+    stitch.failWith(new TileFetchError('x'));
+    await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100)] }).expect(502)
+      .expect({ message: '브이월드 영상을 받지 못했습니다. 잠시 후 다시 시도해 주세요.' });
+    await request(server).get('/api/analyses/00000000-0000-0000-0000-000000000000').expect(404)
+      .expect({ message: '분석 기록을 찾지 못했습니다.' });
+    await request(server).get('/api/analyses/not-a-uuid').expect(404)
+      .expect({ message: '분석 기록을 찾지 못했습니다.' });
+    await request(server).post('/api/analyses/00000000-0000-0000-0000-000000000000/run')
+      .send({ sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] }).expect(404)
+      .expect({ message: '분석 기록을 찾지 못했습니다.' });
+  });
+
+  it('validates the request bodies', async () => {
+    for (const address of [undefined, '', '   ', 3]) {
+      await request(server).post('/api/analyses').send({ address, buildings: [bld('a', 100)] }).expect(400)
+        .expect({ message: '주소를 입력해 주세요.' });
+    }
+    await request(server).post('/api/analyses').send({ address: 'x' }).expect(400)
+      .expect({ message: '분석할 건물을 한 개 이상 선택해 주세요.' });
+    await request(server).post('/api/analyses').send({ address: 'x', buildings: [{ id: 'a', ring: 'bad' }] }).expect(400)
+      .expect({ message: '건물 정보가 올바르지 않습니다.' });
+    expect(stitch.calls).toBe(0);
+
+    const res = await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100)] }).expect(201);
+    const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+    for (const bad of [
+      {},
+      { ...base, sensitivity: '1' },
+      { ...base, globalOffset: [0] },
+      { ...base, globalOffset: [0, 'x'] },
+      { ...base, offsets: { a: [1] } },
+      { ...base, offsets: [] },
+      { ...base, excludedIds: [1] },
+      { ...base, excludedIds: 'a' },
+    ]) {
+      await request(server).post(`/api/analyses/${res.body.id}/run`).send(bad).expect(400)
+        .expect({ message: '설정 값이 올바르지 않습니다.' });
+    }
+  });
+
+  it('malformed JSON still answers with only { message }', async () => {
+    const res = await request(server)
+      .post('/api/analyses')
+      .set('Content-Type', 'application/json')
+      .send('{"address": ')
+      .expect(400);
+    expect(Object.keys(res.body)).toEqual(['message']);
+    expect(typeof res.body.message).toBe('string');
+    expect(res.body.message).toBe(BAD_JSON_MESSAGE);
+  });
+
+  it('allows the web origin to load the image (CORS)', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100)] }).expect(201);
+    const img = await request(server).get(`/api/analyses/${res.body.id}/image`).set('Origin', ORIGIN).expect(200);
+    expect(img.headers['access-control-allow-origin']).toBe(ORIGIN);
+  });
+});

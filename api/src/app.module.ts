@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AnalysesModule } from './analyses/analyses.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { BuildingsModule } from './buildings/buildings.module.js';
@@ -7,7 +8,7 @@ import { ImageryModule } from './imagery/imagery.module.js';
 import { GeocodeModule } from './geocode/geocode.module.js';
 
 @Module({
-  imports: [ConfigModule, GeocodeModule, BuildingsModule, ImageryModule],
+  imports: [ConfigModule, GeocodeModule, BuildingsModule, ImageryModule, AnalysesModule],
   controllers: [AppController],
   providers: [AppService],
 })

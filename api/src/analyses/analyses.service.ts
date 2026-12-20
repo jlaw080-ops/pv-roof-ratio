@@ -1,0 +1,190 @@
+import {
+  BadGatewayException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import sharp from 'sharp';
+import { ringAreaM2 } from '../geo/polygon.js';
+import { lonLatToImagePx, type GeoImage, type Pt } from '../geo/tile-math.js';
+import {
+  ANALYSIS_ZOOM,
+  ImageTooLargeError,
+  StitchService,
+  bboxOfBuildings,
+} from '../imagery/stitch.service.js';
+import { DISCLAIMER, NOTICE } from '../notices.js';
+import { analyzeBuildings, type AnalyzeItem } from '../pv/analyze.js';
+import { paramsFromSensitivity, type RgbImage } from '../pv/classify.js';
+import type { AdjustState, AnalysisSummary, AnalysisView, Building, BuildingResult } from '../types.js';
+import { TileFetchError } from '../vworld/vworld.client.js';
+import {
+  ANALYSES_REPOSITORY,
+  type AnalysesRepository,
+  type AnalysisRow,
+} from './analyses.repository.js';
+
+export const NOT_FOUND_MESSAGE = '분석 기록을 찾지 못했습니다.';
+const TOO_LARGE_MESSAGE = '단지가 너무 넓어 한 번에 분석할 수 없습니다. 건물 선택을 줄여 다시 시도해 주세요.';
+const TILE_FAIL_MESSAGE = '브이월드 영상을 받지 못했습니다. 잠시 후 다시 시도해 주세요.';
+const BBOX_MARGIN_M = 20;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const DEFAULT_STATE: AdjustState = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+
+interface Computed {
+  result: AnalysisRow['result'];
+  buildingsPx: Array<Building & { ringPx: Pt[] }>;
+  maskPng: string;
+}
+
+/** 분모: 건축면적이 0보다 큰 숫자면 그 값, 아니면 윤곽 도형 면적. */
+function denominator(b: Building): { denominatorM2: number; denominatorSource: 'official' | 'footprint' } {
+  if (typeof b.officialAreaM2 === 'number' && Number.isFinite(b.officialAreaM2) && b.officialAreaM2 > 0) {
+    return { denominatorM2: b.officialAreaM2, denominatorSource: 'official' };
+  }
+  let area = 0;
+  try {
+    area = ringAreaM2(b.ring);
+  } catch {
+    area = 0; // 꼭짓점이 3개 미만인 윤곽: 분모 0 → 계산 불가로 합계에서 빠짐
+  }
+  return { denominatorM2: Number.isFinite(area) ? area : 0, denominatorSource: 'footprint' };
+}
+
+function ringPxOf(b: Building, geo: GeoImage, state: AdjustState): Pt[] {
+  const [gx, gy] = state.globalOffset;
+  const [ox, oy] = state.offsets[b.id] ?? [0, 0];
+  return b.ring.map((p) => {
+    const [x, y] = lonLatToImagePx(p, geo);
+    return [x + gx + ox, y + gy + oy];
+  });
+}
+
+async function encodeMask(moduleMask: Uint8Array, arrayMask: Uint8Array, w: number, h: number): Promise<string> {
+  const rgba = Buffer.alloc(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const alpha = moduleMask[i] ? 200 : arrayMask[i] ? 90 : 0;
+    if (alpha) {
+      rgba[4 * i] = 255;
+      rgba[4 * i + 3] = alpha;
+    }
+  }
+  const png = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+  return `data:image/png;base64,${png.toString('base64')}`;
+}
+
+async function decodeJpeg(jpeg: Buffer): Promise<RgbImage> {
+  const { data, info } = await sharp(jpeg)
+    .removeAlpha()
+    .toColourspace('srgb')
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
+}
+
+@Injectable()
+export class AnalysesService {
+  constructor(
+    private readonly stitch: StitchService,
+    @Inject(ANALYSES_REPOSITORY) private readonly repo: AnalysesRepository,
+  ) {}
+
+  async create(address: string, buildings: Building[]): Promise<AnalysisView> {
+    let jpeg: Buffer;
+    let geo: GeoImage;
+    try {
+      const stitched = await this.stitch.stitch(bboxOfBuildings(buildings, BBOX_MARGIN_M), ANALYSIS_ZOOM);
+      jpeg = stitched.jpeg;
+      geo = stitched.geo;
+    } catch (e) {
+      if (e instanceof ImageTooLargeError) throw new UnprocessableEntityException(TOO_LARGE_MESSAGE);
+      if (e instanceof TileFetchError) throw new BadGatewayException(TILE_FAIL_MESSAGE);
+      throw e;
+    }
+    // 다시 계산할 때와 같은 결과가 나오도록, 저장하는 JPEG를 풀어 그 픽셀로 계산한다.
+    const image = await decodeJpeg(jpeg);
+    const state = DEFAULT_STATE;
+    const computed = await this.compute(image, geo, buildings, state);
+    const row = await this.repo.create({ address, buildings, geo, state, result: computed.result }, jpeg);
+    return this.view(row, computed);
+  }
+
+  async run(id: string, state: AdjustState): Promise<AnalysisView> {
+    const row = await this.load(id);
+    const image = await decodeJpeg(await this.repo.getImage(row.imagePath));
+    const computed = await this.compute(image, row.geo, row.buildings, state);
+    await this.repo.update(id, state, computed.result);
+    return this.view({ ...row, state, result: computed.result }, computed);
+  }
+
+  async get(id: string): Promise<AnalysisView> {
+    const row = await this.load(id);
+    const image = await decodeJpeg(await this.repo.getImage(row.imagePath));
+    const computed = await this.compute(image, row.geo, row.buildings, row.state);
+    return this.view(row, computed);
+  }
+
+  list(): Promise<AnalysisSummary[]> {
+    return this.repo.list();
+  }
+
+  async image(id: string): Promise<Buffer> {
+    const row = await this.load(id);
+    return this.repo.getImage(row.imagePath);
+  }
+
+  private async load(id: string): Promise<AnalysisRow> {
+    const row = UUID_RE.test(id) ? await this.repo.get(id) : null;
+    if (!row) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    return row;
+  }
+
+  private async compute(image: RgbImage, geo: GeoImage, buildings: Building[], state: AdjustState): Promise<Computed> {
+    const params = paramsFromSensitivity(state.sensitivity);
+    const excluded = new Set(state.excludedIds);
+    const buildingsPx = buildings.map((b) => ({ ...b, ringPx: ringPxOf(b, geo, state) }));
+    const denoms = new Map(buildings.map((b) => [b.id, denominator(b)]));
+
+    const items: AnalyzeItem[] = buildingsPx
+      .filter((b) => !excluded.has(b.id))
+      .map((b) => ({ id: b.id, ringPx: b.ringPx, denominatorM2: denoms.get(b.id)!.denominatorM2 }));
+    const { metrics, totals, moduleMask, arrayMask } = analyzeBuildings(image, items, geo.mPerPx, params);
+    const byId = new Map(metrics.map((m) => [m.id, m]));
+
+    const results: BuildingResult[] = buildings.map((b) => {
+      const d = denoms.get(b.id)!;
+      const m = excluded.has(b.id) ? undefined : byId.get(b.id);
+      if (!m) {
+        return {
+          id: b.id, name: b.name, ...d, included: false,
+          roofAreaM2: 0, moduleAreaM2: 0, arrayAreaM2: 0,
+          ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: false,
+        };
+      }
+      return { ...m, name: b.name, ...d, included: true };
+    });
+
+    const maskPng = await encodeMask(moduleMask, arrayMask, image.width, image.height);
+    return { result: { params, results, totals }, buildingsPx, maskPng };
+  }
+
+  private view(row: AnalysisRow, c: Computed): AnalysisView {
+    return {
+      id: row.id,
+      createdAt: row.createdAt,
+      address: row.address,
+      geo: row.geo,
+      imageUrl: `/api/analyses/${row.id}/image`,
+      maskPng: c.maskPng,
+      params: c.result.params,
+      state: row.state,
+      buildings: c.buildingsPx,
+      results: c.result.results,
+      totals: c.result.totals,
+      notice: NOTICE,
+      disclaimer: DISCLAIMER,
+    };
+  }
+}
