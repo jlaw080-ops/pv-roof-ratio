@@ -437,14 +437,15 @@ export interface Building {
 // vworld.client.ts
 export class TileFetchError extends Error {}
 export function toBuilding(feature: unknown, index: number): Building | null;
-export function pickDefaultSelection(buildings: Building[], point: LonLat): string[];
+export function pickDefaultSelection(buildings: Building[], parcelRings: LonLat[][]): string[];
 export function bboxAround(p: LonLat, radiusM: number): Bbox;
 export class VworldClient {
   constructor(key: string, domain: string, fetchFn?: typeof fetch);
   getBuildings(b: Bbox): Promise<Building[]>;                  // 모든 페이지를 합침
+  getParcelAt(p: LonLat): Promise<{ pnu: string; rings: LonLat[][] } | null>;   // 연속지적도, 없으면 null
   getTile(z: number, x: number, y: number): Promise<Buffer>;   // 2회 재시도 후 TileFetchError
 }
-// GET /api/buildings?lon=&lat=&radiusM=300 → { buildings: Building[]; defaultSelectedIds: string[] }
+// GET /api/buildings?lon=&lat=&radiusM=300 → { buildings: Building[]; defaultSelectedIds: string[] }   // 필지는 getParcelAt([lon, lat])
 ```
 
 규칙:
@@ -452,9 +453,14 @@ export class VworldClient {
 - `toBuilding`: 도형이 없으면 `null`. 여러 조각이면 면적이 가장 큰 외곽 링 하나만 쓴다(안쪽 구멍은 무시).
 - `officialAreaM2`: `FIELD.buildingAreaM2` 값이 0보다 큰 숫자일 때만, 아니면 `null`.
 - `name`: 건물명과 동명을 이어 붙이고, 둘 다 비면 `건물 ${index + 1}`.
-- `pickDefaultSelection`: 링 꼭짓점 평균이 `point`에 가장 가까운 건물을 찾고, 그 건물과 `pnu`가 같은 건물 전부의 id. 그 건물의 `pnu`가 `null`이면 그 건물 하나. 건물이 없으면 `[]`.
+- 건물 레이어에는 필지 번호가 없다(작업 1 확인). `Building.pnu`는 항상 `null`로 두고, 필지는 연속지적도로 따로 받는다(`parcelAtUrl`, `PARCEL_FIELD`).
+- `pickDefaultSelection`: 링 꼭짓점 평균이 `parcelRings` 중 하나의 안(홀짝 규칙)에 있는 건물을 고른다. 그다음 고른 건물끼리 겹침을 보고 두 규칙으로 뺀다. 사용승인일이 빈 건물은 가장 최근으로 본다. 겹침 면적은 `@turf/intersect`로 계산한다.
+  1. **중복 기록**: 두 윤곽이 서로의 면적의 80% 이상 겹치면 같은 건물이 두 번 들어온 것으로 보고 하나만 남긴다. `officialAreaM2`가 있는 쪽, 같으면 사용승인일이 늦은 쪽을 남긴다(표본에서 효창플라자·장은빌딩 등 다수).
+  2. **재건축 전 옛 건물**: 중복이 아닌데 한쪽 면적의 10% 이상 겹치고 사용승인일이 다르면, 그 쌍의 이른 사용승인일을 기준일로 삼는다. 모든 쌍의 기준일 중 가장 늦은 날짜 이하로 승인된 건물을 전부 뺀다. 철거된 옛 동이 새 동과 함께 남아 있는 데이터 때문이며(작업 1, 진주아파트 사례), 새 동과 겹치지 않는 옛 동(진주아파트 2·5·6·10동)도 함께 빠진다.
+  필지가 없거나 남은 건물이 없으면 `[]`. 빠진 건물도 목록에는 남아 사용자가 다시 체크할 수 있다.
+- `Building`에 `approvalDate: string | null`(속성 `useapr_day`, 빈 값은 `null`)을 더한다.
 
-* [ ] **Step 1: 실패하는 테스트 작성.** `feat(props, ring)`은 작업 1에서 확인한 응답 모양으로 건물 한 건을 만드는 테스트용 함수, `b(id, pnu, lon, lat)`는 그 좌표 둘레의 작은 사각형 `Building`.
+* [ ] **Step 1: 실패하는 테스트 작성.** `feat(props, ring)`은 작업 1에서 확인한 응답 모양으로 건물 한 건을 만드는 테스트용 함수, `b(id, pnu, lon, lat)`는 그 좌표 둘레의 작은 사각형 `Building`, `shift(x, k)`는 윤곽을 자기 폭의 k배만큼 동쪽으로 옮긴 사본, `fixtureParcelRings()`는 `vworld-parcel.json`의 필지 링, `insideParcel(x)`는 중심이 그 필지 안인지.
 
 ```ts
 const real = fixtureFeatures().map(toBuilding).filter(Boolean) as Building[];
@@ -469,9 +475,23 @@ expect(toBuilding(feat({}, ring), 2)!.name).toBe('건물 3');
 expect(toBuilding(feat({}, null), 0)).toBeNull();
 
 const bs = [b('1', 'A', 127.000, 37.500), b('2', 'A', 127.001, 37.500), b('3', 'B', 127.010, 37.500)];
-expect(pickDefaultSelection(bs, [127.0001, 37.5])).toEqual(['1', '2']);
-expect(pickDefaultSelection([b('9', null, 127, 37.5)], [127, 37.5])).toEqual(['9']);
-expect(pickDefaultSelection([], [127, 37.5])).toEqual([]);
+const parcel = [[[126.9995, 37.4995], [127.0015, 37.4995], [127.0015, 37.5005], [126.9995, 37.5005]]];   // 1, 2만 들어가는 필지
+expect(pickDefaultSelection(bs, parcel)).toEqual(['1', '2']);
+// 중복 기록: 같은 윤곽 두 건 → 건축면적이 있는 쪽만
+const dupA = { ...b('dupA', null, 127.000, 37.500), officialAreaM2: 300, approvalDate: '20190201' };
+const dupB = { ...b('dupB', null, 127.000, 37.500), officialAreaM2: null, approvalDate: null };
+expect(pickDefaultSelection([dupA, dupB], parcel)).toEqual(['dupA']);
+// 재건축: 옛 동(1980)이 새 동(승인일 없음)과 일부 겹치면, 1980 이하로 승인된 건물은 겹치지 않아도 모두 뺀다
+const neu = { ...b('new', null, 127.000, 37.500), approvalDate: null };
+const old = { ...shift(b('old', null, 127.000, 37.500), 0.5), approvalDate: '19800131' };   // 윤곽 절반 겹침
+const old2 = { ...b('old2', null, 127.0012, 37.5002), approvalDate: '19800131' };            // 안 겹치는 옛 동
+expect(pickDefaultSelection([neu, old, old2], parcel)).toEqual(['new']);
+expect(pickDefaultSelection([], parcel)).toEqual([]);
+expect(pickDefaultSelection(bs, [])).toEqual([]);
+// 실제 표본: 검증 주소 필지 안의 새 단지 101~123동은 모두 선택되고 옛 진주아파트 동은 선택되지 않는다
+const sel = new Set(pickDefaultSelection(real, fixtureParcelRings()));
+expect(real.filter((x) => /^1(0[1-9]|1\d|2[0-3])동$/.test(x.name) && insideParcel(x)).every((x) => sel.has(x.id))).toBe(true);   // 새 동(표본에 21개)은 모두 선택
+expect(real.some((x) => x.name.startsWith('진주아파트') && sel.has(x.id))).toBe(false);
 
 // 컨트롤러: 건물이 한 건도 없는 위치는 오류가 아니다
 await request(app).get('/api/buildings').query({ lon: 127, lat: 37.5 }).expect(200)

@@ -37,3 +37,15 @@ export function buildingsUrl(
     `&geomFilter=BOX(${box})&crs=EPSG:4326&format=json&size=${PAGE_SIZE}&page=${page}`
   );
 }
+
+/** 연속지적도 필지 속성의 필지 번호 필드. */
+export const PARCEL_FIELD = { pnu: 'pnu', address: 'addr' } as const;
+
+/** 한 점이 속한 필지(연속지적도 LP_PA_CBND_BUBUN). 도형은 [경도, 위도]. */
+export function parcelAtUrl(p: [number, number], key: string, domain: string): string {
+  return (
+    `${BASE}/data?service=data&request=GetFeature&data=LP_PA_CBND_BUBUN` +
+    `&key=${key}&domain=${encodeURIComponent(domain)}` +
+    `&geomFilter=POINT(${p[0]} ${p[1]})&crs=EPSG:4326&format=json&size=10&page=1`
+  );
+}
