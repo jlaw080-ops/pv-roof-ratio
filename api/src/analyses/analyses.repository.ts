@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
-import { get as blobGet, put as blobPut } from '@vercel/blob';
+import { BlobNotFoundError, del as blobDel, get as blobGet, put as blobPut } from '@vercel/blob';
 import type { GeoImage } from '../geo/tile-math.js';
 import type { AdjustState, AnalysisSummary, AnalysisView, Building } from '../types.js';
 
@@ -18,17 +18,22 @@ export interface AnalysisRow {
 }
 
 export interface AnalysesRepository {
-  create(row: Omit<AnalysisRow, 'id' | 'createdAt' | 'imagePath'>, jpeg: Buffer): Promise<AnalysisRow>;
+  /** 영상(JPEG)과 판정 마스크(PNG)를 함께 저장한다. */
+  create(row: Omit<AnalysisRow, 'id' | 'createdAt' | 'imagePath'>, jpeg: Buffer, maskPng: Buffer): Promise<AnalysisRow>;
   get(id: string): Promise<AnalysisRow | null>;
   /** 최신순 */
   list(): Promise<AnalysisSummary[]>;
-  update(id: string, state: AdjustState, result: AnalysisRow['result']): Promise<void>;
+  update(id: string, state: AdjustState, result: AnalysisRow['result'], maskPng: Buffer): Promise<void>;
+  /** 없으면 ImageNotFoundError */
   getImage(imagePath: string): Promise<Buffer>;
+  /** 없으면 ImageNotFoundError */
+  getMask(id: string): Promise<Buffer>;
 }
 
 export class ImageNotFoundError extends Error {}
 
 const imagePathFor = (id: string) => `imagery/${id}.jpg`;
+export const maskPathFor = (id: string) => `imagery/${id}-mask.png`;
 
 /** 표 analyses는 Neon, 영상은 Vercel Blob 비공개 저장(경로 imagery/<id>.jpg). */
 export class NeonBlobAnalysesRepository implements AnalysesRepository {
@@ -41,21 +46,41 @@ export class NeonBlobAnalysesRepository implements AnalysesRepository {
     this.sql = neon(databaseUrl);
   }
 
-  async create(row: Omit<AnalysisRow, 'id' | 'createdAt' | 'imagePath'>, jpeg: Buffer): Promise<AnalysisRow> {
+  async create(
+    row: Omit<AnalysisRow, 'id' | 'createdAt' | 'imagePath'>,
+    jpeg: Buffer,
+    maskPng: Buffer,
+  ): Promise<AnalysisRow> {
     const id = randomUUID();
     const imagePath = imagePathFor(id);
-    await blobPut(imagePath, jpeg, {
+    const maskPath = maskPathFor(id);
+    const written: string[] = [];
+    try {
+      await this.putBlob(imagePath, jpeg, 'image/jpeg');
+      written.push(imagePath);
+      await this.putBlob(maskPath, maskPng, 'image/png');
+      written.push(maskPath);
+      const rows = await this.sql`
+        insert into analyses (id, address, buildings, geo, state, result, image_path)
+        values (${id}, ${row.address}, ${JSON.stringify(row.buildings)}::jsonb, ${JSON.stringify(row.geo)}::jsonb,
+                ${JSON.stringify(row.state)}::jsonb, ${JSON.stringify(row.result)}::jsonb, ${imagePath})
+        returning created_at`;
+      return { ...row, id, createdAt: toIso(rows[0]!.created_at), imagePath };
+    } catch (e) {
+      // 기록 저장에 실패하면 이미 올린 파일을 지워 고아 파일을 남기지 않는다.
+      if (written.length > 0) await blobDel(written, { token: this.blobToken }).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  private async putBlob(path: string, body: Buffer, contentType: string): Promise<void> {
+    await blobPut(path, body, {
       access: 'private',
       token: this.blobToken,
-      contentType: 'image/jpeg',
+      contentType,
       addRandomSuffix: false,
+      allowOverwrite: true,
     });
-    const rows = await this.sql`
-      insert into analyses (id, address, buildings, geo, state, result, image_path)
-      values (${id}, ${row.address}, ${JSON.stringify(row.buildings)}::jsonb, ${JSON.stringify(row.geo)}::jsonb,
-              ${JSON.stringify(row.state)}::jsonb, ${JSON.stringify(row.result)}::jsonb, ${imagePath})
-      returning created_at`;
-    return { ...row, id, createdAt: toIso(rows[0]!.created_at), imagePath };
   }
 
   async get(id: string): Promise<AnalysisRow | null> {
@@ -88,15 +113,30 @@ export class NeonBlobAnalysesRepository implements AnalysesRepository {
     }));
   }
 
-  async update(id: string, state: AdjustState, result: AnalysisRow['result']): Promise<void> {
+  async update(id: string, state: AdjustState, result: AnalysisRow['result'], maskPng: Buffer): Promise<void> {
+    await this.putBlob(maskPathFor(id), maskPng, 'image/png');
     await this.sql`
       update analyses set state = ${JSON.stringify(state)}::jsonb, result = ${JSON.stringify(result)}::jsonb
       where id = ${id}`;
   }
 
-  async getImage(imagePath: string): Promise<Buffer> {
-    const res = await blobGet(imagePath, { access: 'private', token: this.blobToken });
-    if (!res || res.statusCode !== 200) throw new ImageNotFoundError(imagePath);
+  getImage(imagePath: string): Promise<Buffer> {
+    return this.getBlob(imagePath);
+  }
+
+  getMask(id: string): Promise<Buffer> {
+    return this.getBlob(maskPathFor(id));
+  }
+
+  private async getBlob(path: string): Promise<Buffer> {
+    let res: Awaited<ReturnType<typeof blobGet>>;
+    try {
+      res = await blobGet(path, { access: 'private', token: this.blobToken, useCache: false });
+    } catch (e) {
+      if (e instanceof BlobNotFoundError) throw new ImageNotFoundError(path);
+      throw e;
+    }
+    if (!res || res.statusCode !== 200) throw new ImageNotFoundError(path);
     return Buffer.from(await new Response(res.stream).arrayBuffer());
   }
 }
@@ -108,9 +148,14 @@ function toIso(v: unknown): string {
 /** 테스트용 메모리 저장소. */
 export class InMemoryAnalysesRepository implements AnalysesRepository {
   private readonly rows: AnalysisRow[] = [];
-  private readonly images = new Map<string, Buffer>();
+  /** 경로 → 파일 (영상과 마스크). 테스트가 지워 볼 수 있게 공개. */
+  readonly files = new Map<string, Buffer>();
 
-  async create(row: Omit<AnalysisRow, 'id' | 'createdAt' | 'imagePath'>, jpeg: Buffer): Promise<AnalysisRow> {
+  async create(
+    row: Omit<AnalysisRow, 'id' | 'createdAt' | 'imagePath'>,
+    jpeg: Buffer,
+    maskPng: Buffer,
+  ): Promise<AnalysisRow> {
     const id = randomUUID();
     const full: AnalysisRow = {
       ...structuredClone(row),
@@ -119,7 +164,8 @@ export class InMemoryAnalysesRepository implements AnalysesRepository {
       imagePath: imagePathFor(id),
     };
     this.rows.push(full);
-    this.images.set(full.imagePath, Buffer.from(jpeg));
+    this.files.set(full.imagePath, Buffer.from(jpeg));
+    this.files.set(maskPathFor(id), Buffer.from(maskPng));
     return structuredClone(full);
   }
 
@@ -137,16 +183,25 @@ export class InMemoryAnalysesRepository implements AnalysesRepository {
     }));
   }
 
-  async update(id: string, state: AdjustState, result: AnalysisRow['result']): Promise<void> {
+  async update(id: string, state: AdjustState, result: AnalysisRow['result'], maskPng: Buffer): Promise<void> {
     const r = this.rows.find((x) => x.id === id);
     if (!r) return;
+    this.files.set(maskPathFor(id), Buffer.from(maskPng));
     r.state = structuredClone(state);
     r.result = structuredClone(result);
   }
 
   async getImage(imagePath: string): Promise<Buffer> {
-    const img = this.images.get(imagePath);
-    if (!img) throw new ImageNotFoundError(imagePath);
-    return Buffer.from(img);
+    return this.read(imagePath);
+  }
+
+  async getMask(id: string): Promise<Buffer> {
+    return this.read(maskPathFor(id));
+  }
+
+  private read(path: string): Buffer {
+    const f = this.files.get(path);
+    if (!f) throw new ImageNotFoundError(path);
+    return Buffer.from(f);
   }
 }

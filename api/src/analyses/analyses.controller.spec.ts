@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import sharp from 'sharp';
 import request from 'supertest';
-import { BAD_JSON_MESSAGE, configureApp } from '../app.setup.js';
+import { BAD_JSON_MESSAGE, TOO_LARGE_BODY_MESSAGE, configureApp } from '../app.setup.js';
 import { ConfigModule, ENV } from '../config/config.module.js';
 import { globalPxToLonLat, type GeoImage, type Pt } from '../geo/tile-math.js';
 import { ImageTooLargeError, StitchService } from '../imagery/stitch.service.js';
@@ -10,7 +10,7 @@ import { DISCLAIMER, NOTICE } from '../notices.js';
 import type { RgbImage } from '../pv/classify.js';
 import type { Building } from '../types.js';
 import { TileFetchError } from '../vworld/vworld.client.js';
-import { ANALYSES_REPOSITORY, InMemoryAnalysesRepository } from './analyses.repository.js';
+import { ANALYSES_REPOSITORY, InMemoryAnalysesRepository, maskPathFor } from './analyses.repository.js';
 import { AnalysesModule } from './analyses.module.js';
 
 const ORIGIN = 'http://localhost:5173';
@@ -75,17 +75,19 @@ function bld(id: string, area: number | null): Building {
 describe('AnalysesController', () => {
   let app: INestApplication;
   let stitch: ReturnType<typeof fakeStitch>;
+  let repo: InMemoryAnalysesRepository;
   let server: ReturnType<INestApplication['getHttpServer']>;
 
   beforeEach(async () => {
     stitch = fakeStitch();
+    repo = new InMemoryAnalysesRepository();
     const moduleRef = await Test.createTestingModule({ imports: [ConfigModule, AnalysesModule] })
       .overrideProvider(ENV)
       .useValue(dummyEnv)
       .overrideProvider(StitchService)
       .useValue(stitch)
       .overrideProvider(ANALYSES_REPOSITORY)
-      .useValue(new InMemoryAnalysesRepository())
+      .useValue(repo)
       .compile();
     app = moduleRef.createNestApplication();
     configureApp(app, ORIGIN);
@@ -223,6 +225,49 @@ describe('AnalysesController', () => {
     expect(Object.keys(res.body)).toEqual(['message']);
     expect(typeof res.body.message).toBe('string');
     expect(res.body.message).toBe(BAD_JSON_MESSAGE);
+  });
+
+  it('GET /:id uses the stored result and mask without decoding the image', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100)] }).expect(201);
+    const id = res.body.id;
+    const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+    const last = await request(server).post(`/api/analyses/${id}/run`).send({ ...base, sensitivity: 2, globalOffset: [1, 0] }).expect(200);
+    const getImage = vi.spyOn(repo, 'getImage');
+    const again = await request(server).get(`/api/analyses/${id}`).expect(200);
+    expect(getImage).not.toHaveBeenCalled();
+    expect(again.body.maskPng.startsWith('data:image/png;base64,')).toBe(true);
+    expect(again.body.maskPng).toBe(last.body.maskPng);
+    expect(again.body.totals).toEqual(last.body.totals);
+    expect(again.body.results).toEqual(last.body.results);
+    expect(again.body.params).toEqual(last.body.params);
+    expect(again.body.buildings).toEqual(last.body.buildings);
+  });
+
+  it('existing record with a missing stored file answers 404', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100)] }).expect(201);
+    const id = res.body.id;
+    const nf = { message: '분석 기록을 찾지 못했습니다.' };
+    repo.files.delete(maskPathFor(id));
+    await request(server).get(`/api/analyses/${id}`).expect(404).expect(nf);
+    repo.files.delete(`imagery/${id}.jpg`);
+    await request(server).get(`/api/analyses/${id}/image`).expect(404).expect(nf);
+    await request(server).post(`/api/analyses/${id}/run`)
+      .send({ sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] }).expect(404).expect(nf);
+  });
+
+  it('rejects duplicate building ids', async () => {
+    await request(server).post('/api/analyses').send({ address: 'x', buildings: [bld('a', 100), bld('a', 50)] }).expect(400)
+      .expect({ message: '건물 정보가 올바르지 않습니다.' });
+    expect(stitch.calls).toBe(0);
+  });
+
+  it('accepts bodies over 100kb and answers 413 in Korean above 2mb', async () => {
+    const big = { ...bld('a', 100), name: 'n'.repeat(500_000) };
+    await request(server).post('/api/analyses').send({ address: 'x', buildings: [big] }).expect(201);
+    const huge = { ...bld('a', 100), name: 'n'.repeat(2_200_000) };
+    await request(server).post('/api/analyses').send({ address: 'x', buildings: [huge] }).expect(413)
+      .expect({ message: TOO_LARGE_BODY_MESSAGE });
+    expect(TOO_LARGE_BODY_MESSAGE).toBe('요청이 너무 큽니다. 건물 선택을 줄여 다시 시도해 주세요.');
   });
 
   it('allows the web origin to load the image (CORS)', async () => {

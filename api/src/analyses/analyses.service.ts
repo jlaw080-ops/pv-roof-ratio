@@ -21,6 +21,7 @@ import type { AdjustState, AnalysisSummary, AnalysisView, Building, BuildingResu
 import { TileFetchError } from '../vworld/vworld.client.js';
 import {
   ANALYSES_REPOSITORY,
+  ImageNotFoundError,
   type AnalysesRepository,
   type AnalysisRow,
 } from './analyses.repository.js';
@@ -35,9 +36,10 @@ export const DEFAULT_STATE: AdjustState = { sensitivity: 0, globalOffset: [0, 0]
 
 interface Computed {
   result: AnalysisRow['result'];
-  buildingsPx: Array<Building & { ringPx: Pt[] }>;
-  maskPng: string;
+  maskPng: Buffer;
 }
+
+const toDataUrl = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`;
 
 /** 분모: 건축면적이 0보다 큰 숫자면 그 값, 아니면 윤곽 도형 면적. */
 function denominator(b: Building): { denominatorM2: number; denominatorSource: 'official' | 'footprint' } {
@@ -62,7 +64,7 @@ function ringPxOf(b: Building, geo: GeoImage, state: AdjustState): Pt[] {
   });
 }
 
-async function encodeMask(moduleMask: Uint8Array, arrayMask: Uint8Array, w: number, h: number): Promise<string> {
+async function encodeMask(moduleMask: Uint8Array, arrayMask: Uint8Array, w: number, h: number): Promise<Buffer> {
   const rgba = Buffer.alloc(w * h * 4);
   for (let i = 0; i < w * h; i++) {
     const alpha = moduleMask[i] ? 200 : arrayMask[i] ? 90 : 0;
@@ -71,8 +73,7 @@ async function encodeMask(moduleMask: Uint8Array, arrayMask: Uint8Array, w: numb
       rgba[4 * i + 3] = alpha;
     }
   }
-  const png = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
-  return `data:image/png;base64,${png.toString('base64')}`;
+  return sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
 }
 
 async function decodeJpeg(jpeg: Buffer): Promise<RgbImage> {
@@ -107,23 +108,23 @@ export class AnalysesService {
     const image = await decodeJpeg(jpeg);
     const state = DEFAULT_STATE;
     const computed = await this.compute(image, geo, buildings, state);
-    const row = await this.repo.create({ address, buildings, geo, state, result: computed.result }, jpeg);
-    return this.view(row, computed);
+    const row = await this.repo.create({ address, buildings, geo, state, result: computed.result }, jpeg, computed.maskPng);
+    return this.view(row, computed.maskPng);
   }
 
   async run(id: string, state: AdjustState): Promise<AnalysisView> {
     const row = await this.load(id);
-    const image = await decodeJpeg(await this.repo.getImage(row.imagePath));
+    const image = await decodeJpeg(await this.stored(() => this.repo.getImage(row.imagePath)));
     const computed = await this.compute(image, row.geo, row.buildings, state);
-    await this.repo.update(id, state, computed.result);
-    return this.view({ ...row, state, result: computed.result }, computed);
+    await this.repo.update(id, state, computed.result, computed.maskPng);
+    return this.view({ ...row, state, result: computed.result }, computed.maskPng);
   }
 
+  /** 저장된 결과와 마스크로 보여 준다. 영상을 풀거나 다시 계산하지 않는다. */
   async get(id: string): Promise<AnalysisView> {
     const row = await this.load(id);
-    const image = await decodeJpeg(await this.repo.getImage(row.imagePath));
-    const computed = await this.compute(image, row.geo, row.buildings, row.state);
-    return this.view(row, computed);
+    const maskPng = await this.stored(() => this.repo.getMask(id));
+    return this.view(row, maskPng);
   }
 
   list(): Promise<AnalysisSummary[]> {
@@ -132,7 +133,17 @@ export class AnalysesService {
 
   async image(id: string): Promise<Buffer> {
     const row = await this.load(id);
-    return this.repo.getImage(row.imagePath);
+    return this.stored(() => this.repo.getImage(row.imagePath));
+  }
+
+  /** 기록은 있는데 저장 파일이 없으면 404로 안내한다. */
+  private async stored(read: () => Promise<Buffer>): Promise<Buffer> {
+    try {
+      return await read();
+    } catch (e) {
+      if (e instanceof ImageNotFoundError) throw new NotFoundException(NOT_FOUND_MESSAGE);
+      throw e;
+    }
   }
 
   private async load(id: string): Promise<AnalysisRow> {
@@ -167,22 +178,22 @@ export class AnalysesService {
     });
 
     const maskPng = await encodeMask(moduleMask, arrayMask, image.width, image.height);
-    return { result: { params, results, totals }, buildingsPx, maskPng };
+    return { result: { params, results, totals }, maskPng };
   }
 
-  private view(row: AnalysisRow, c: Computed): AnalysisView {
+  private view(row: AnalysisRow, maskPng: Buffer): AnalysisView {
     return {
       id: row.id,
       createdAt: row.createdAt,
       address: row.address,
       geo: row.geo,
       imageUrl: `/api/analyses/${row.id}/image`,
-      maskPng: c.maskPng,
-      params: c.result.params,
+      maskPng: toDataUrl(maskPng),
+      params: row.result.params,
       state: row.state,
-      buildings: c.buildingsPx,
-      results: c.result.results,
-      totals: c.result.totals,
+      buildings: row.buildings.map((b) => ({ ...b, ringPx: ringPxOf(b, row.geo, row.state) })),
+      results: row.result.results,
+      totals: row.result.totals,
       notice: NOTICE,
       disclaimer: DISCLAIMER,
     };

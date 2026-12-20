@@ -44,6 +44,8 @@ function parseCreate(body: unknown): { address: string; buildings: Building[] } 
     throw new BadRequestException(EMPTY_BUILDINGS_MESSAGE);
   }
   if (!b.buildings.every(isBuilding)) throw new BadRequestException(BAD_BUILDING_MESSAGE);
+  const ids = new Set(b.buildings.map((x) => x.id));
+  if (ids.size !== b.buildings.length) throw new BadRequestException(BAD_BUILDING_MESSAGE); // 동 id 중복
   return { address: b.address, buildings: b.buildings };
 }
 
