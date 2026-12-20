@@ -15,6 +15,7 @@ export class TileFetchError extends Error {}
 
 const TIMEOUT_MS = 10000;
 const TILE_ATTEMPTS = 3;
+const MAX_PAGES = 10;
 
 type Props = Record<string, unknown>;
 
@@ -233,7 +234,7 @@ export class VworldClient {
     const features: unknown[] = [];
     if (first?.status === 'OK') {
       features.push(...(first.result?.featureCollection?.features ?? []));
-      const pages = Number(first.page?.total ?? 1);
+      const pages = Math.min(Number(first.page?.total ?? 1) || 1, MAX_PAGES);
       for (let p = 2; p <= pages; p++) {
         const next = await this.getJson(buildingsUrl(b, this.key, this.domain, p));
         features.push(...(next?.result?.featureCollection?.features ?? []));

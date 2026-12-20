@@ -93,6 +93,17 @@ describe('BuildingsController', () => {
     expect(res.body.buildings).toHaveLength(1);
   });
 
+  it('parcel failure degrades to no default selection', async () => {
+    getBuildings.mockResolvedValue([bld('1', 127)]);
+    getParcelAt.mockRejectedValue(new Error('boom'));
+    const res = await request(app.getHttpServer())
+      .get('/api/buildings')
+      .query({ lon: 127, lat: 37.5 })
+      .expect(200);
+    expect(res.body.defaultSelectedIds).toEqual([]);
+    expect(res.body.buildings).toHaveLength(1);
+  });
+
   it('400 on missing or non-numeric coordinates', async () => {
     for (const q of [{}, { lon: 'x', lat: 37 }, { lon: 127 }]) {
       await request(app.getHttpServer())

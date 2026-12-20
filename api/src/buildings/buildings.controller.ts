@@ -41,7 +41,7 @@ export class BuildingsController {
     try {
       const [buildings, parcel] = await Promise.all([
         this.vworld.getBuildings(bboxAround([lon, lat], radiusM)),
-        this.vworld.getParcelAt([lon, lat]),
+        this.vworld.getParcelAt([lon, lat]).catch(() => null),
       ]);
       const defaultSelectedIds =
         buildings.length > 0 && parcel ? pickDefaultSelection(buildings, parcel.rings) : [];
