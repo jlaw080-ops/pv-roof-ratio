@@ -7,6 +7,7 @@ import {
 } from '../geo/tile-math.js';
 import type { RgbImage } from '../pv/classify.js';
 import type { Building } from '../types.js';
+import { TileFetchError } from '../vworld/vworld.client.js';
 
 export const MAX_SIDE_PX = 4096;
 export const ANALYSIS_ZOOM = 19;
@@ -74,17 +75,29 @@ export class StitchService {
       const decoded = await Promise.all(
         batch.map(async ({ x, y }) => {
           const buf = await this.tiles.getTile(zoom, x, y);
-          const raw = await sharp(buf)
-            .removeAlpha()
-            .toColourspace('srgb')
-            .raw()
-            .toBuffer({ resolveWithObject: true });
+          let raw: {
+            data: Buffer;
+            info: { width: number; height: number; channels: number };
+          };
+          try {
+            raw = await sharp(buf)
+              .removeAlpha()
+              .toColourspace('srgb')
+              .raw()
+              .toBuffer({ resolveWithObject: true });
+          } catch {
+            throw new TileFetchError(
+              `Tile ${zoom}/${x}/${y} could not be decoded`,
+            );
+          }
           if (
             raw.info.width !== TILE ||
             raw.info.height !== TILE ||
             raw.info.channels !== 3
           ) {
-            throw new Error('Unexpected tile format');
+            throw new TileFetchError(
+              `Tile ${zoom}/${x}/${y} has unexpected size or format`,
+            );
           }
           return { x, y, pixels: raw.data };
         }),

@@ -75,6 +75,50 @@ describe('StitchService', () => {
   });
 });
 
+describe('StitchService tile validation', () => {
+  const one = { minLon: 0.1, minLat: -0.1, maxLon: 0.2, maxLat: -0.05 };
+  it('128x128 타일은 TileFetchError', async () => {
+    const small: TileSource = {
+      getTile: () =>
+        sharp({
+          create: { width: 128, height: 128, channels: 3, background: '#fff' },
+        })
+          .png()
+          .toBuffer(),
+    };
+    await expect(
+      new StitchService(small).stitch(one, 1),
+    ).rejects.toBeInstanceOf(TileFetchError);
+  });
+  it('이미지가 아닌 데이터는 TileFetchError', async () => {
+    const bad: TileSource = {
+      getTile: async () => Buffer.from('not an image'),
+    };
+    await expect(new StitchService(bad).stitch(one, 1)).rejects.toBeInstanceOf(
+      TileFetchError,
+    );
+  });
+  it('흑백+투명 PNG도 RGB로 변환한다', async () => {
+    const gray: TileSource = {
+      getTile: () =>
+        sharp({
+          create: {
+            width: 256,
+            height: 256,
+            channels: 4,
+            background: { r: 100, g: 100, b: 100, alpha: 1 },
+          },
+        })
+          .toColourspace('b-w')
+          .png()
+          .toBuffer(),
+    };
+    const { image } = await new StitchService(gray).stitch(one, 1);
+    expect(image.width).toBe(256);
+    expect(rgbAt(image, 5, 5)).toEqual([100, 100, 100]);
+  });
+});
+
 describe('bboxOfBuildings', () => {
   const b = (ring: [number, number][]): Building => ({
     id: '1',
