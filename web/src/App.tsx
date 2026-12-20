@@ -1,15 +1,9 @@
 import { useEffect, useState } from 'react';
 import AnalysisPage from './components/AnalysisPage';
+import HistoryList from './components/HistoryList';
 import NewAnalysis from './components/NewAnalysis';
+import ReportView from './components/ReportView';
 import { parseRoute, type Route } from './route';
-
-function Placeholder({ text }: { text: string }) {
-  return (
-    <div className="placeholder">
-      <p>{text}</p>
-    </div>
-  );
-}
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
@@ -32,8 +26,8 @@ export default function App() {
       <main className="app-main">
         {route.name === 'new' && <NewAnalysis />}
         {route.name === 'analysis' && <AnalysisPage key={route.id} id={route.id} />}
-        {route.name === 'report' && <Placeholder text="보고서 화면을 준비하고 있습니다." />}
-        {route.name === 'history' && <Placeholder text="이력 화면을 준비하고 있습니다." />}
+        {route.name === 'report' && <ReportView key={route.id} id={route.id} />}
+        {route.name === 'history' && <HistoryList />}
       </main>
     </div>
   );

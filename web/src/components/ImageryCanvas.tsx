@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react';
+import { centroid, pointsAttr } from '../rings';
 import type { Pt } from '../types';
 
 export interface CanvasRing {
@@ -32,16 +33,6 @@ type Gesture =
 const MIN_K = 0.05;
 const MAX_K = 20;
 const CLICK_SLOP = 4; // 화면 픽셀. 이보다 덜 움직이면 클릭으로 본다.
-
-function centroid(pts: Pt[]): Pt {
-  let sx = 0;
-  let sy = 0;
-  for (const [x, y] of pts) { sx += x; sy += y; }
-  const n = Math.max(1, pts.length);
-  return [sx / n, sy / n];
-}
-
-const pointsAttr = (pts: Pt[], dx = 0, dy = 0) => pts.map(([x, y]) => `${x + dx},${y + dy}`).join(' ');
 
 export default function ImageryCanvas(props: Props) {
   const { width, height, rings, showMask, adjustMode, truthDrawing, truthPolygons, onDragEnd, onTruthPolygon } = props;

@@ -11,3 +11,13 @@ export function m2(a: number): string {
 export const BUILDING_COLUMNS = ['동', '포함', '건축면적(㎡)', '분모 기준', '옥상 영상면적(㎡)', '모듈 픽셀 면적(㎡)', '모듈 픽셀 비율', '어레이 외곽 면적(㎡)', '어레이 외곽 비율', '그림자 비율', '신뢰도'] as const;
 
 export const OFF_IMAGE_LABEL = '영상 일부 밖';
+
+const SEOUL_DATE = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** ISO 시각을 서울 기준 날짜(YYYY-MM-DD)로. 읽을 수 없으면 받은 글자 그대로. */
+export function seoulDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const parts = Object.fromEntries(SEOUL_DATE.formatToParts(d).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
