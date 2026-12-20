@@ -41,7 +41,7 @@ export class NeonBlobAnalysesRepository implements AnalysesRepository {
 
   constructor(
     databaseUrl: string,
-    private readonly blobToken: string,
+    private readonly blobToken: string | undefined,
   ) {
     this.sql = neon(databaseUrl);
   }

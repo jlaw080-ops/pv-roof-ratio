@@ -7,7 +7,7 @@
 3. **api 환경변수** (Settings → Environment Variables):
    - `VWORLD_KEY`, `VWORLD_DOMAIN`(브이월드 키에 등록한 서비스 주소와 같게), `KAKAO_REST_KEY`
    - `DATABASE_URL`: Storage 탭에서 Neon을 연결하면 자동 입력
-   - `BLOB_READ_WRITE_TOKEN`: Storage 탭에서 Blob 저장소(Private)를 api 프로젝트에 연결하면 자동 입력
+   - Blob: Storage 탭에서 Blob 저장소(Private)를 api 프로젝트에 연결하면 `BLOB_STORE_ID`가 자동 입력됩니다(Vercel이 임시 인증서로 접속하므로 `BLOB_READ_WRITE_TOKEN`은 없어도 됨). 내 PC에서 실행할 때만 `api/.env`에 `BLOB_READ_WRITE_TOKEN`을 넣습니다.
    - `WEB_ORIGIN`: web 프로젝트 주소(예: `https://pv-roof-ratio-web.vercel.app`, 끝에 `/` 없이)
      - CORS는 이 production web 주소 하나만 허용하므로, web의 미리보기(Preview) 배포 주소에서는 api 호출이 막힙니다. 끝의 `/`와 앞뒤 공백은 코드에서도 잘라 내지만 처음부터 `/` 없이 넣어 주세요.
 4. **web 환경변수**: `VITE_API_BASE_URL`(api 프로젝트 주소, 끝에 `/` 없이), `VITE_KAKAO_JS_KEY`.

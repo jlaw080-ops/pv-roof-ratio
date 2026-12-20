@@ -32,6 +32,18 @@ describe('loadEnv', () => {
     expect(env.WEB_ORIGIN).toBe('https://x.vercel.app');
   });
 
+  it('accepts BLOB_STORE_ID (Vercel OIDC connection) instead of a token', () => {
+    const { BLOB_READ_WRITE_TOKEN: _t, ...rest } = full;
+    const env = loadEnv({ ...rest, BLOB_STORE_ID: 'store_abc' });
+    expect(env.BLOB_READ_WRITE_TOKEN).toBeUndefined();
+    expect(env.VWORLD_KEY).toBe('a');
+  });
+
+  it('requires a Blob token or store id', () => {
+    const { BLOB_READ_WRITE_TOKEN: _t, ...rest } = full;
+    expect(() => loadEnv(rest)).toThrow('Missing env: BLOB_READ_WRITE_TOKEN or BLOB_STORE_ID');
+  });
+
   it('treats whitespace-only values as missing', () => {
     expect(() => loadEnv({ ...full, KAKAO_REST_KEY: '  \n' })).toThrow('Missing env: KAKAO_REST_KEY');
   });
