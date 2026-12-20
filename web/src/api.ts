@@ -1,0 +1,81 @@
+import type { AdjustState, AnalysisSummary, AnalysisView, Building } from './types';
+
+const NETWORK_MESSAGE = '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+const BAD_RESPONSE_MESSAGE = '서버 응답을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.';
+
+/** 서버가 돌려준 오류. message는 서버의 { message }를 그대로 담는다. 연결 실패는 status 0. */
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+const BASE = String(import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+
+/** 서버 경로(/api/...)를 전체 주소로 바꾼다. 영상·엑셀 주소에도 쓴다. */
+export function apiUrl(path: string): string {
+  return BASE + path;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), init);
+  } catch {
+    throw new ApiError(NETWORK_MESSAGE, 0);
+  }
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (!res.ok) {
+    const message =
+      typeof body === 'object' && body !== null && typeof (body as { message?: unknown }).message === 'string'
+        ? (body as { message: string }).message
+        : BAD_RESPONSE_MESSAGE;
+    throw new ApiError(message, res.status);
+  }
+  if (body === null) throw new ApiError(BAD_RESPONSE_MESSAGE, res.status);
+  return body as T;
+}
+
+function postJson<T>(path: string, data: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+}
+
+export function geocode(query: string): Promise<{ lon: number; lat: number; addressName: string }> {
+  return request(`/api/geocode?query=${encodeURIComponent(query)}`);
+}
+
+export function getBuildings(lon: number, lat: number): Promise<{ buildings: Building[]; defaultSelectedIds: string[] }> {
+  return request(`/api/buildings?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`);
+}
+
+export function createAnalysis(address: string, buildings: Building[]): Promise<AnalysisView> {
+  return postJson('/api/analyses', { address, buildings });
+}
+
+export function runAnalysis(id: string, state: AdjustState): Promise<AnalysisView> {
+  return postJson(`/api/analyses/${encodeURIComponent(id)}/run`, state);
+}
+
+export function getAnalysis(id: string): Promise<AnalysisView> {
+  return request(`/api/analyses/${encodeURIComponent(id)}`);
+}
+
+export function listAnalyses(): Promise<AnalysisSummary[]> {
+  return request('/api/analyses');
+}
+
+export function xlsxUrl(id: string): string {
+  return apiUrl(`/api/analyses/${encodeURIComponent(id)}/export.xlsx`);
+}
