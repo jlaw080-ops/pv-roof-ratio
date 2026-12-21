@@ -1,0 +1,30 @@
+/** 일괄 분석 목록의 한 단지. 진행은 웹 화면이 한 단지씩 기존 분석 API로 하고, 결과를 여기에 적는다. */
+export type BatchStatus = 'pending' | 'done' | 'failed';
+
+export interface BatchItem {
+  /** 단지명(없으면 구역·조합 이름). */
+  name: string;
+  address: string;
+  /** 목록에 있던 좌표. 정밀하지 않으면 주소로 다시 찾는다. */
+  lat: number | null;
+  lon: number | null;
+  coordPrecise: boolean;
+  /** 목록의 건축면적(㎡). 분석한 동의 분모 합과 비교해 엉뚱한 단지를 잡았는지 본다. */
+  listedAreaM2: number | null;
+  completionDate: string | null;
+  households: number | null;
+  status: BatchStatus;
+  analysisId?: string;
+  ratioArray?: number | null;
+  ratioModule?: number | null;
+  denominatorM2?: number;
+  buildingCount?: number;
+  /** 검토가 필요한 이유(웹이 정한 짧은 코드). */
+  flags?: string[];
+  error?: string;
+  /** 사람이 분석 화면에서 확인을 마쳤는가. */
+  reviewed?: boolean;
+}
+
+export interface Batch { id: string; name: string; createdAt: string; items: BatchItem[] }
+export interface BatchSummary { id: string; name: string; createdAt: string; total: number; done: number; failed: number }

@@ -1,3 +1,4 @@
+import type { Batch, BatchItem, BatchSummary } from './batch';
 import type { AdjustState, AnalysisSummary, AnalysisView, Building } from './types';
 
 const NETWORK_MESSAGE = '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
@@ -78,4 +79,28 @@ export function listAnalyses(): Promise<AnalysisSummary[]> {
 
 export function xlsxUrl(id: string): string {
   return apiUrl(`/api/analyses/${encodeURIComponent(id)}/export.xlsx`);
+}
+
+export function createBatch(name: string, items: BatchItem[]): Promise<Batch> {
+  return postJson('/api/batches', { name, items });
+}
+
+export function getBatch(id: string): Promise<Batch> {
+  return request(`/api/batches/${encodeURIComponent(id)}`);
+}
+
+export function listBatches(): Promise<BatchSummary[]> {
+  return request('/api/batches');
+}
+
+export function saveBatchItem(id: string, index: number, item: BatchItem): Promise<BatchItem> {
+  return request(`/api/batches/${encodeURIComponent(id)}/items/${index}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(item),
+  });
+}
+
+export function batchXlsxUrl(id: string): string {
+  return apiUrl(`/api/batches/${encodeURIComponent(id)}/export.xlsx`);
 }

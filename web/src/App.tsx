@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import AnalysisPage from './components/AnalysisPage';
+import BatchPage from './components/BatchPage';
+import BatchesPage from './components/BatchesPage';
 import HistoryList from './components/HistoryList';
 import NewAnalysis from './components/NewAnalysis';
 import ReportView from './components/ReportView';
@@ -21,6 +23,7 @@ export default function App() {
         <nav>
           <a href="#/" className={route.name === 'new' ? 'active' : undefined}>새 분석</a>
           <a href="#/history" className={route.name === 'history' ? 'active' : undefined}>이력</a>
+          <a href="#/batches" className={route.name === 'batches' || route.name === 'batch' ? 'active' : undefined}>일괄 분석</a>
         </nav>
       </header>
       <main className="app-main">
@@ -28,6 +31,8 @@ export default function App() {
         {route.name === 'analysis' && <AnalysisPage key={route.id} id={route.id} />}
         {route.name === 'report' && <ReportView key={route.id} id={route.id} />}
         {route.name === 'history' && <HistoryList />}
+        {route.name === 'batches' && <BatchesPage />}
+        {route.name === 'batch' && <BatchPage key={route.id} id={route.id} />}
       </main>
     </div>
   );

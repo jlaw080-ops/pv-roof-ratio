@@ -7,6 +7,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/a/abc')).toEqual({ name: 'analysis', id: 'abc' });
     expect(parseRoute('#/a/abc/report')).toEqual({ name: 'report', id: 'abc' });
     expect(parseRoute('#/history')).toEqual({ name: 'history' });
+    expect(parseRoute('#/batches')).toEqual({ name: 'batches' });
+    expect(parseRoute('#/b/xyz')).toEqual({ name: 'batch', id: 'xyz' });
     expect(parseRoute('#/없는주소')).toEqual({ name: 'new' });
   });
 });
