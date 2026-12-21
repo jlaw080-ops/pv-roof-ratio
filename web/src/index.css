@@ -108,3 +108,7 @@ input[type='search'] { font: inherit; flex: 1; min-width: 0; padding: 7px 10px; 
 .history-table th, .history-table td { padding: 8px 10px; }
 .history-row { cursor: pointer; }
 .history-row:hover td { background: #fafbfc; }
+.kakao-ref { margin-top: 16px; }
+.kakao-ref__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.kakao-ref__title { margin: 0; font-size: 1rem; }
+.kakao-ref__map { position: relative; width: 100%; height: 360px; border-radius: 8px; overflow: hidden; background: #dfe3e8; }

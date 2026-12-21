@@ -5,6 +5,7 @@ import { analysisHash } from '../route';
 import { isTruthMode, polygonAreaM2 } from '../truth';
 import type { AdjustState, AnalysisView, Pt } from '../types';
 import ImageryCanvas, { type CanvasRing } from './ImageryCanvas';
+import KakaoReference from './KakaoReference';
 import ResultsPanel from './ResultsPanel';
 
 const LOADING_MESSAGE = '분석 결과를 불러오는 중입니다';
@@ -201,6 +202,7 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
           onTruthPolygon={(p) => setTruthPolygons((list) => [...list, p])}
         />
         <p className="notice-box">{view.notice}</p>
+        <KakaoReference view={view} />
       </div>
       <aside className="analysis__side">
         <p className="muted">{view.address}</p>
