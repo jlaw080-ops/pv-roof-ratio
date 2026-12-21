@@ -18,6 +18,14 @@ export interface BatchItem {
   ratioArray?: number | null;
   ratioModule?: number | null;
   denominatorM2?: number;
+  /** 분석한 어레이 면적 합(㎡). 대장 건축면적으로 나눈 비율을 낼 때 쓴다. */
+  arrayAreaM2?: number;
+  /** 건축물대장 건축면적(㎡, 총괄표제부 또는 동별 합). */
+  regAreaM2?: number | null;
+  /** 건축물대장 주건축물(동) 수. */
+  regMainCount?: number;
+  /** 건축물대장을 못 받았을 때의 이유. */
+  regError?: string;
   buildingCount?: number;
   /** 검토가 필요한 이유(웹이 정한 짧은 코드). */
   flags?: string[];

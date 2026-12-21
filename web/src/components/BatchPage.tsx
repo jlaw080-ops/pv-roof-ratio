@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, batchXlsxUrl, createAnalysis, geocode, getBatch, getBuildings, saveBatchItem } from '../api';
+import { ApiError, batchXlsxUrl, createAnalysis, geocode, getBatch, getBuildings, getRegistry, saveBatchItem } from '../api';
 import { FLAG_LABELS, runOne, type Batch, type BatchItem } from '../batch';
 import { m2, pct } from '../format';
 import { analysisHash } from '../route';
@@ -8,7 +8,7 @@ const UNKNOWN_ERROR = '알 수 없는 오류가 발생했습니다. 잠시 후 �
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : UNKNOWN_ERROR);
 /** 동시에 분석하는 단지 수. 서버와 브이월드에 부담을 주지 않게 작게 둔다. */
 const WORKERS = 2;
-const DEPS = { geocode, getBuildings, createAnalysis };
+const DEPS = { geocode, getBuildings, createAnalysis, registry: getRegistry };
 
 type Filter = 'all' | 'review' | 'failed' | 'pending';
 
@@ -130,7 +130,7 @@ export default function BatchPage({ id }: { id: string }) {
         <div className="table-wrap">
           <table className="results-table">
             <thead>
-              <tr><th>#</th><th>단지</th><th>준공일</th><th>상태</th><th>어레이 비율</th><th>모듈 비율</th><th>분모 합 / 목록 건축면적</th><th>검토 필요</th><th>확인</th></tr>
+              <tr><th>#</th><th>단지</th><th>준공일</th><th>상태</th><th>어레이 비율</th><th>모듈 비율</th><th>분모 합 / 대장 / 목록 건축면적</th><th>검토 필요</th><th>확인</th></tr>
             </thead>
             <tbody>
               {shown.map(({ x, i }) => (
@@ -149,7 +149,7 @@ export default function BatchPage({ id }: { id: string }) {
                   <td>{x.status === 'done' ? pct(x.ratioArray ?? null) : '—'}</td>
                   <td>{x.status === 'done' ? pct(x.ratioModule ?? null) : '—'}</td>
                   <td>
-                    {x.denominatorM2 !== undefined ? m2(x.denominatorM2) : '—'} / {x.listedAreaM2 !== null ? m2(x.listedAreaM2) : '—'}
+                    {x.denominatorM2 !== undefined ? m2(x.denominatorM2) : '—'} / {x.regAreaM2 ? m2(x.regAreaM2) : x.regError ? '조회 실패' : '—'} / {x.listedAreaM2 !== null ? m2(x.listedAreaM2) : '—'}
                     {x.buildingCount !== undefined && <div className="muted small">{x.buildingCount}개 동</div>}
                   </td>
                   <td>{(x.flags ?? []).map((f) => <span key={f} className="badge badge--warn">{FLAG_LABELS[f] ?? f}</span>)}</td>

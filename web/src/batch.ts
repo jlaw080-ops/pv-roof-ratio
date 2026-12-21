@@ -16,6 +16,10 @@ export interface BatchItem {
   ratioArray?: number | null;
   ratioModule?: number | null;
   denominatorM2?: number;
+  arrayAreaM2?: number;
+  regAreaM2?: number | null;
+  regMainCount?: number;
+  regError?: string;
   buildingCount?: number;
   flags?: string[];
   error?: string;
@@ -32,6 +36,8 @@ export const FLAG_LABELS: Record<string, string> = {
   not_visible: '영상에 안 보이는 동이 많음',
   low_ratio: '설치비율이 매우 낮음',
   no_buildings: '건물을 찾지 못함',
+  outline_mismatch: '건물 윤곽 면적이 건축물대장과 크게 다름(윤곽 데이터가 옛것일 수 있음)',
+  reg_mismatch: '건축물대장 건축면적이 목록과 다름',
 };
 
 /** 따옴표("...", "" 이스케이프)를 지원하는 CSV 읽기. 빈 줄은 뺀다. */
@@ -109,10 +115,17 @@ export function itemsFromCsv(text: string): { items: BatchItem[]; skipped: numbe
 /** 최근 이 기간 안에 준공한 단지는 영상이 준공 전일 수 있다고 본다. */
 const RECENT_DAYS = 730;
 
+/** 대장 건축면적과 이 비율 넘게 다르면 의심한다. */
+const OUTLINE_TOL = 0.25;
+const REG_LIST_TOL = 0.1;
+
 export function computeFlags(item: BatchItem, view: Pick<AnalysisView, 'totals' | 'results' | 'imageCheck'>, today = new Date()): string[] {
   const flags: string[] = [];
   if (!item.coordPrecise) flags.push('approx_coord');
   const denom = view.totals.denominatorM2;
+  const reg = item.regAreaM2;
+  if (reg && reg > 0 && Math.abs(denom / reg - 1) > OUTLINE_TOL) flags.push('outline_mismatch');
+  if (reg && reg > 0 && item.listedAreaM2 && item.listedAreaM2 > 0 && Math.abs(reg / item.listedAreaM2 - 1) > REG_LIST_TOL) flags.push('reg_mismatch');
   if (item.listedAreaM2 && item.listedAreaM2 > 0 && Math.abs(denom / item.listedAreaM2 - 1) > 0.3) flags.push('area_mismatch');
   const total = view.results.length;
   const notVisible = view.imageCheck?.notVisibleIds.length ?? 0;
@@ -131,6 +144,8 @@ export interface RunDeps {
   geocode: (q: string) => Promise<{ lon: number; lat: number }>;
   getBuildings: (lon: number, lat: number) => Promise<{ buildings: Building[]; defaultSelectedIds: string[] }>;
   createAnalysis: (address: string, buildings: Building[]) => Promise<AnalysisView>;
+  /** 건축물대장(선택). 실패해도 분석은 계속한다. */
+  registry?: (address: string, lon: number | null, lat: number | null) => Promise<{ archAreaM2: number; mainCount: number }>;
 }
 
 const NO_BUILDINGS = '이 위치에서 분석할 건물을 찾지 못했습니다.';
@@ -139,7 +154,7 @@ const UNKNOWN = '알 수 없는 오류';
 /** 한 단지를 자동 분석한다(좌표 → 건물 → 기본 선택 → 분석). 실패해도 예외 대신 실패 결과를 돌려준다. */
 export async function runOne(item: BatchItem, deps: RunDeps): Promise<BatchItem> {
   const base: BatchItem = { ...item };
-  for (const k of ['analysisId', 'ratioArray', 'ratioModule', 'denominatorM2', 'buildingCount', 'flags', 'error'] as const) delete base[k];
+  for (const k of ['analysisId', 'ratioArray', 'ratioModule', 'denominatorM2', 'arrayAreaM2', 'regAreaM2', 'regMainCount', 'regError', 'buildingCount', 'flags', 'error'] as const) delete base[k];
   try {
     let lon = item.lon, lat = item.lat;
     if (!item.coordPrecise) {
@@ -148,6 +163,15 @@ export async function runOne(item: BatchItem, deps: RunDeps): Promise<BatchItem>
         lon = hit.lon; lat = hit.lat;
       } catch (e) {
         if (lon === null || lat === null) throw e; // 주소로 못 찾으면 목록의 근사 좌표라도 쓴다
+      }
+    }
+    if (deps.registry) {
+      try {
+        const r = await deps.registry(item.address, lon, lat);
+        base.regAreaM2 = r.archAreaM2 > 0 ? r.archAreaM2 : null;
+        base.regMainCount = r.mainCount;
+      } catch (e) {
+        base.regError = e instanceof Error && e.message ? e.message.slice(0, 200) : UNKNOWN;
       }
     }
     if (lon === null || lat === null) throw new Error(NO_BUILDINGS);
@@ -164,8 +188,9 @@ export async function runOne(item: BatchItem, deps: RunDeps): Promise<BatchItem>
       ratioArray: view.totals.ratioArray,
       ratioModule: view.totals.ratioModule,
       denominatorM2: view.totals.denominatorM2,
+      arrayAreaM2: view.totals.arrayAreaM2,
       buildingCount: view.results.filter((r) => r.included).length,
-      flags: computeFlags(item, view),
+      flags: computeFlags(base, view),
     };
   } catch (e) {
     return { ...base, status: 'failed', error: e instanceof Error && e.message ? e.message.slice(0, 300) : UNKNOWN };

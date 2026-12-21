@@ -1,0 +1,116 @@
+/** 국토교통부 건축HUB 건축물대장(공공데이터포털). 키는 서버 환경변수로만 받고 URL을 로그로 남기지 않는다. */
+const BASE = 'https://apis.data.go.kr/1613000/BldRgstHubService';
+
+export interface Jibun {
+  /** 법정동코드 10자리 */
+  bCode: string;
+  bun: number;
+  ji: number;
+  mountain: boolean;
+  label: string;
+}
+
+export interface TitleRow {
+  dongNm: string;
+  bldNm: string;
+  archAreaM2: number;
+  purpose: string;
+  useAprDay: string;
+  /** 주건축물/부속건축물 */
+  kind: string;
+}
+
+export interface RecapRow {
+  bldNm: string;
+  archAreaM2: number;
+  mainBldCnt: number;
+  useAprDay: string;
+}
+
+type Item = Record<string, unknown>;
+
+function str(v: unknown): string {
+  return v === undefined || v === null ? '' : String(v).trim();
+}
+function numOf(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+export class RegistryError extends Error {}
+
+export class RegistryClient {
+  constructor(
+    private readonly key: string | undefined,
+    private readonly fetchFn: typeof fetch = fetch,
+  ) {}
+
+  get enabled(): boolean {
+    return !!this.key;
+  }
+
+  private async fetchAll(op: string, j: Jibun): Promise<Item[]> {
+    if (!this.key) throw new RegistryError('건축물대장 인증키(DATA_GO_KR_KEY)가 설정되지 않았습니다.');
+    const out: Item[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const q = new URLSearchParams({
+        sigunguCd: j.bCode.slice(0, 5),
+        bjdongCd: j.bCode.slice(5, 10),
+        platGbCd: j.mountain ? '1' : '0',
+        bun: String(j.bun).padStart(4, '0'),
+        ji: String(j.ji).padStart(4, '0'),
+        _type: 'json',
+        numOfRows: '100',
+        pageNo: String(page),
+      });
+      const url = `${BASE}/${op}?serviceKey=${encodeURIComponent(this.key)}&${q}`;
+      let res: Response;
+      try {
+        res = await this.fetchFn(url);
+      } catch {
+        throw new RegistryError('건축물대장 서비스에 연결하지 못했습니다.');
+      }
+      const text = await res.text();
+      let body: any;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        // 키 오류·미승인일 때는 JSON 대신 XML/문자열이 온다.
+        throw new RegistryError(
+          /SERVICE_KEY|키|key/i.test(text)
+            ? '건축물대장 인증키가 올바르지 않거나 아직 승인되지 않았습니다.'
+            : `건축물대장 응답을 읽지 못했습니다 (HTTP ${res.status}).`,
+        );
+      }
+      const b = body?.response?.body;
+      const raw = b?.items?.item;
+      const items: Item[] = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      out.push(...items);
+      const total = numOf(b?.totalCount);
+      if (out.length >= total || items.length === 0) break;
+    }
+    return out;
+  }
+
+  async titles(j: Jibun): Promise<TitleRow[]> {
+    const items = await this.fetchAll('getBrTitleInfo', j);
+    return items.map((it) => ({
+      dongNm: str(it.dongNm),
+      bldNm: str(it.bldNm),
+      archAreaM2: numOf(it.archArea),
+      purpose: str(it.mainPurpsCdNm),
+      useAprDay: str(it.useAprDay),
+      kind: str(it.mainAtchGbCdNm),
+    }));
+  }
+
+  async recaps(j: Jibun): Promise<RecapRow[]> {
+    const items = await this.fetchAll('getBrRecapTitleInfo', j);
+    return items.map((it) => ({
+      bldNm: str(it.bldNm),
+      archAreaM2: numOf(it.archArea),
+      mainBldCnt: numOf(it.mainBldCnt),
+      useAprDay: str(it.useAprDay),
+    }));
+  }
+}

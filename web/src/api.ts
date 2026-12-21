@@ -57,6 +57,14 @@ export function geocode(query: string): Promise<{ lon: number; lat: number; addr
   return request(`/api/geocode?query=${encodeURIComponent(query)}`);
 }
 
+export interface RegistryView { jibun: string; archAreaM2: number; mainCount: number; titlesSumM2: number; source: 'recap' | 'titles' | 'none' }
+
+export function getRegistry(address: string, lon: number | null, lat: number | null): Promise<RegistryView> {
+  const q = new URLSearchParams({ address });
+  if (lon !== null && lat !== null) { q.set('lon', String(lon)); q.set('lat', String(lat)); }
+  return request(`/api/registry?${q}`);
+}
+
 export function getBuildings(lon: number, lat: number): Promise<{ buildings: Building[]; defaultSelectedIds: string[] }> {
   return request(`/api/buildings?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`);
 }
