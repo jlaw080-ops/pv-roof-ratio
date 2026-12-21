@@ -11,10 +11,9 @@ const PV_OLD = '이 기록에는 태양광 테두리가 저장되어 있지 않�
 const LOAD_FAIL = '카카오 지도를 불러오지 못했습니다.';
 const DRAW_HELP = '어레이 모서리를 차례로 클릭해 점을 찍은 뒤 [도형 완성](또는 오른쪽 클릭)을 누르세요. 완성해도 그리기는 계속되므로 다음 어레이를 이어서 그릴 수 있습니다. 다 그렸으면 [그리기 끝]을 누르세요. 확대해서 그리면 더 정확합니다.';
 const ERASE_HELP = '태양광이 아닌데 빨간 테두리로 잡힌 곳을 둘러싸도록 점을 찍고 [도형 완성](또는 오른쪽 클릭)을 누르세요. 그 안의 자동 판정(모듈·어레이)이 빠집니다. 여러 곳을 이어서 지울 수 있고, 다 했으면 [그리기 끝]을 누르세요.';
-const ERASE_NOTE = '검은 점선 영역은 직접 그린 지우기 영역입니다. 그 안의 자동 판정이 모듈·어레이 기준 모두에서 빠집니다(파란 더하기 도형과 겹치면 더하기가 우선). 그리기를 끝낸 상태에서 영역을 클릭하면 지울 수 있습니다.';
-const MANUAL_NOTE = '파란 도형은 카카오 위성지도를 보고 직접 그린 어레이입니다. 그 동의 어레이 외곽 면적에 더해지고(자동 판정과 겹친 곳은 한 번만, 옥상 윤곽 밖은 빼고), 모듈 픽셀 기준에는 더하지 않습니다. 그리기를 끝낸 상태에서 파란 도형을 클릭하면 지울 수 있습니다.';
-const CONFIRM_REMOVE = '이 직접 그린 어레이를 지울까요?';
-const CONFIRM_REMOVE_ERASE = '이 지우기 영역을 없앨까요? (자동 판정이 다시 살아납니다)';
+const ERASE_NOTE = '검은 점선 영역은 직접 그린 지우기 영역입니다. 그 안의 자동 판정이 모듈·어레이 기준 모두에서 빠집니다(파란 더하기 도형과 겹치면 더하기가 우선). 잘못 그렸으면 [그린 도형 삭제]를 누른 뒤 그 영역을 클릭하세요.';
+const MANUAL_NOTE = '파란 도형은 카카오 위성지도를 보고 직접 그린 어레이입니다. 그 동의 어레이 외곽 면적에 더해지고(자동 판정과 겹친 곳은 한 번만, 옥상 윤곽 밖은 빼고), 모듈 픽셀 기준에는 더하지 않습니다. 잘못 그렸으면 [그린 도형 삭제]를 누른 뒤 그 도형을 클릭하세요.';
+const DELETE_HELP = '없앨 파란 도형이나 검은 지우기 영역을 클릭하세요. 지우기 영역을 없애면 그 자리의 자동 판정이 다시 살아납니다. 다 했으면 [삭제 끝]을 누르세요. 이 모드가 아닐 때는 도형을 클릭해도 아무 일도 일어나지 않습니다.';
 
 // 카카오 영상은 화면에 보여 주기만 한다. 캔버스로 옮기거나 읽거나 분석하지 않는다.
 // 그 위에는 우리 데이터(건물 윤곽, 브이월드 영상으로 판정한 태양광 테두리, 직접 그린 도형)만 얹는다.
@@ -75,15 +74,19 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
   const [showPv, setShowPv] = useState(true);
   // 그리는 중이면 무엇을 그리는지(더하기 / 지우기), 아니면 null.
   const [drawing, setDrawing] = useState<'add' | 'erase' | null>(null);
+  // 그린 도형을 클릭해서 없애는 모드. 이 모드에서만 도형 클릭으로 지운다(실수로 지우지 않게).
+  const [deleting, setDeleting] = useState(false);
   const [draft, setDraft] = useState<LonLat[]>([]);
 
   // 지도 이벤트 처리기 안에서도 최신 값을 쓰도록 ref에 둔다.
   const drawingRef = useRef(drawing);
+  const deletingRef = useRef(deleting);
   const draftRef = useRef(draft);
   const manualRef = useRef(manual);
   const viewRef = useRef(view);
   useEffect(() => {
     drawingRef.current = drawing;
+    deletingRef.current = deleting;
     draftRef.current = draft;
     manualRef.current = manual;
     viewRef.current = view;
@@ -169,6 +172,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
       mapRef.current = null;
       setReady(false);
       setDrawing(null);
+      setDeleting(false);
       setDraft([]);
     };
   }, [key]);
@@ -213,7 +217,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
         k.maps.event.addListener(poly, 'click', (e) => {
           // 그리는 중에는 꼭짓점을 찍고, 아닐 때만 없애기를 묻는다.
           if (handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng)) return;
-          if (window.confirm(erase ? CONFIRM_REMOVE_ERASE : CONFIRM_REMOVE)) manualRef.current?.onRemove(i);
+          if (deletingRef.current) manualRef.current?.onRemove(i);
         });
         overlays.push(poly);
       });
@@ -249,8 +253,8 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
   }, [ready, draftKey]);
 
   useEffect(() => {
-    mapRef.current?.setCursor(drawing ? 'crosshair' : '');
-  }, [drawing, ready]);
+    mapRef.current?.setCursor(drawing ? 'crosshair' : deleting ? 'pointer' : '');
+  }, [drawing, deleting, ready]);
 
   function startDrawing(kind: 'add' | 'erase') {
     setDraft([]);
@@ -276,10 +280,22 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
           <input type="checkbox" checked={showPv} onChange={(e) => setShowPv(e.target.checked)} />
           판정한 태양광 어레이 겹쳐 보기 <span className="kakao-ref__swatch" aria-hidden="true" />
         </label>
-        {manual && !drawing && (
+        {manual && !drawing && !deleting && (
           <>
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('add')}>어레이 직접 그리기</button>
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('erase')}>오인식 지우기</button>
+            {manualArrays.length > 0 && (
+              <>
+                <button type="button" className="secondary" onClick={() => manual.onRemove(manualArrays.length - 1)}>마지막 도형 되돌리기</button>
+                <button type="button" className="secondary" onClick={() => setDeleting(true)}>그린 도형 삭제</button>
+              </>
+            )}
+          </>
+        )}
+        {manual && deleting && (
+          <>
+            <span className="kakao-ref__mode">삭제할 도형 클릭</span>
+            <button type="button" className="secondary active" onClick={() => setDeleting(false)}>삭제 끝</button>
           </>
         )}
         {manual && drawing && (
@@ -292,6 +308,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
         )}
       </div>
       {drawing && <p className="small-notice">{drawing === 'erase' ? ERASE_HELP : DRAW_HELP}</p>}
+      {deleting && <p className="small-notice">{DELETE_HELP}</p>}
       {manual && manualArrays.length > 0 && (
         <div className="kakao-ref__summary">
           {addCount > 0 && (
