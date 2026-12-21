@@ -82,6 +82,22 @@ describe('BuildingsController', () => {
     expect((bb.maxLat - bb.minLat) * 111320).toBeCloseTo(1000, 3);
   });
 
+  it('주소 필지가 반경 밖까지 이어지면 필지 전체를 덮도록 넓히고, 800m에서 자른다', async () => {
+    getBuildings.mockResolvedValue([]);
+    // 주소 지점(127, 37.5)에서 동쪽으로 약 0.006°(≈530m)까지 이어진 필지
+    getParcelAt.mockResolvedValue({ pnu: 'P', rings: [[[126.999, 37.499], [127.006, 37.499], [127.006, 37.501], [126.999, 37.501], [126.999, 37.499]]] });
+    await request(app.getHttpServer()).get('/api/buildings').query({ lon: 127, lat: 37.5 }).expect(200);
+    const bb = getBuildings.mock.calls[0]![0];
+    expect(bb.maxLon).toBeGreaterThan(127.006); // 필지 동쪽 끝 + 여유
+    expect(bb.minLon).toBeCloseTo(127 - 300 / (111320 * Math.cos((37.5 * Math.PI) / 180)), 6); // 서쪽은 반경 그대로
+
+    getBuildings.mockClear();
+    getParcelAt.mockResolvedValue({ pnu: 'P', rings: [[[127, 37.5], [127.05, 37.5], [127.05, 37.501], [127, 37.5]]] }); // 아주 긴 필지
+    await request(app.getHttpServer()).get('/api/buildings').query({ lon: 127, lat: 37.5 }).expect(200);
+    const capped = getBuildings.mock.calls[0]![0];
+    expect((capped.maxLon - 127) * 111320 * Math.cos((37.5 * Math.PI) / 180)).toBeCloseTo(800, 0);
+  });
+
   it('null parcel → no default selection', async () => {
     getBuildings.mockResolvedValue([bld('1', 127)]);
     getParcelAt.mockResolvedValue(null);

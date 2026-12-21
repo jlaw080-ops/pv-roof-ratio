@@ -9,10 +9,16 @@ import type { Building } from '../types.js';
 import {
   VworldClient,
   bboxAround,
+  bboxIntersect,
+  bboxOfRings,
+  bboxUnion,
   pickDefaultSelection,
 } from '../vworld/vworld.client.js';
 
 const DEFAULT_RADIUS_M = 300;
+/** 필지(단지)를 덮도록 범위를 넓힐 때의 여유와 상한(주소 지점에서 이 거리까지). */
+const PARCEL_MARGIN_M = 30;
+const MAX_REACH_M = 800;
 
 function num(v: unknown): number | null {
   if (typeof v !== 'string' || v.trim() === '') return null;
@@ -39,10 +45,13 @@ export class BuildingsController {
     const radiusM = Math.min(500, Math.max(50, r));
 
     try {
-      const [buildings, parcel] = await Promise.all([
-        this.vworld.getBuildings(bboxAround([lon, lat], radiusM)),
-        this.vworld.getParcelAt([lon, lat]).catch(() => null),
-      ]);
+      // 주소 지점이 단지 한쪽 끝에 있으면 반경만으로는 반대쪽 동이 빠진다(올림픽로 393의 107·108동).
+      // 그래서 주소가 속한 필지(단지)를 먼저 찾아, 그 필지 전체를 덮도록 범위를 넓힌다.
+      const parcel = await this.vworld.getParcelAt([lon, lat]).catch(() => null);
+      let box = bboxAround([lon, lat], radiusM);
+      const parcelBox = parcel ? bboxOfRings(parcel.rings, PARCEL_MARGIN_M) : null;
+      if (parcelBox) box = bboxIntersect(bboxUnion(box, parcelBox), bboxAround([lon, lat], MAX_REACH_M));
+      const buildings = await this.vworld.getBuildings(box);
       const defaultSelectedIds =
         buildings.length > 0 && parcel ? pickDefaultSelection(buildings, parcel.rings) : [];
       return { buildings, defaultSelectedIds };

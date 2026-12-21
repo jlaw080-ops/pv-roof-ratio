@@ -193,6 +193,42 @@ export function pickDefaultSelection(buildings: Building[], parcelRings: LonLat[
   return alive.map((x) => x.id);
 }
 
+/** 두 범위를 모두 덮는 범위. */
+export function bboxUnion(a: Bbox, b: Bbox): Bbox {
+  return {
+    minLon: Math.min(a.minLon, b.minLon),
+    minLat: Math.min(a.minLat, b.minLat),
+    maxLon: Math.max(a.maxLon, b.maxLon),
+    maxLat: Math.max(a.maxLat, b.maxLat),
+  };
+}
+
+/** 두 범위의 겹치는 부분(겹치지 않으면 a). */
+export function bboxIntersect(a: Bbox, b: Bbox): Bbox {
+  const r = {
+    minLon: Math.max(a.minLon, b.minLon),
+    minLat: Math.max(a.minLat, b.minLat),
+    maxLon: Math.min(a.maxLon, b.maxLon),
+    maxLat: Math.min(a.maxLat, b.maxLat),
+  };
+  return r.minLon < r.maxLon && r.minLat < r.maxLat ? r : a;
+}
+
+/** 도형들을 덮는 범위에 marginM만큼 여유를 둔다. 도형이 없으면 null. */
+export function bboxOfRings(rings: LonLat[][], marginM = 0): Bbox | null {
+  const pts = rings.flat();
+  if (pts.length === 0) return null;
+  const lat0 = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const dLat = marginM / 111320;
+  const dLon = marginM / (111320 * Math.cos((lat0 * Math.PI) / 180));
+  return {
+    minLon: Math.min(...pts.map((p) => p[0])) - dLon,
+    minLat: Math.min(...pts.map((p) => p[1])) - dLat,
+    maxLon: Math.max(...pts.map((p) => p[0])) + dLon,
+    maxLat: Math.max(...pts.map((p) => p[1])) + dLat,
+  };
+}
+
 export function bboxAround(p: LonLat, radiusM: number): Bbox {
   const dLat = radiusM / 111320;
   const dLon = radiusM / (111320 * Math.cos((p[1] * Math.PI) / 180));
