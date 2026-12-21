@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RegistryClient, RegistryError } from './registry.client.js';
-import { summarize } from './registry.controller.js';
+import { jibunFromPnu, summarize } from './registry.controller.js';
 
 const J = { bCode: '1138010100', bun: 12, ji: 3, mountain: false, label: '서울 은평구 x 12-3' };
 
@@ -48,5 +48,13 @@ describe('summarize', () => {
   it('falls back to the sum of titles', () => {
     expect(summarize('x', [], titles)).toMatchObject({ archAreaM2: 520, source: 'titles' });
     expect(summarize('x', [], [])).toMatchObject({ archAreaM2: 0, source: 'none' });
+  });
+});
+
+describe('jibunFromPnu', () => {
+  it('parses a 19-digit PNU', () => {
+    expect(jibunFromPnu('1171010200100290000')).toMatchObject({ bCode: '1171010200', mountain: false, bun: 29, ji: 0 });
+    expect(jibunFromPnu('1171010200200120003')).toMatchObject({ mountain: true, bun: 12, ji: 3 });
+    expect(jibunFromPnu('123')).toBeNull();
   });
 });
