@@ -1,12 +1,17 @@
-import { BUILDING_COLUMNS, m2, OFF_IMAGE_LABEL, pct } from '../format';
-import type { BuildingResult } from '../types';
+import { BUILDING_COLUMNS, m2, NOT_VISIBLE_LABEL, OFF_IMAGE_LABEL, pct, UNCERTAIN_LABEL } from '../format';
+import type { BuildingResult, ImageCheck } from '../types';
 
+const NOT_VISIBLE_NOTE =
+  '영상에 건물 안 보임: 윤곽 자리에 건물 테두리가 거의 보이지 않아 처음부터 제외했습니다. 건물 데이터와 항공영상의 촬영 시점이 달라(공사 중·철거 등) 생기는 경우가 많습니다. 영상에서 건물이 보이면 포함으로 바꿔 주세요.';
+const UNCERTAIN_NOTE = '건물 확인 필요: 윤곽 자리에 건물 테두리가 일부만 보입니다. 영상에서 윤곽이 옥상에 맞는지 확인해 주세요.';
 const OFF_IMAGE_NOTE = '영상 일부 밖: 윤곽 일부가 분석 영상 밖에 있어 그 부분은 판정하지 않았습니다. 비율이 실제보다 낮게 나왔을 수 있습니다.';
 
 interface Props {
   results: BuildingResult[];
   excludedIds: string[];
   offImageIds: string[];
+  /** 영상에서 건물 테두리 확인 결과. 예전 기록은 없다. */
+  imageCheck?: ImageCheck;
   /** 없으면 읽기 전용: 포함 칸에 체크박스 대신 '예'/'아니오'. */
   onToggle?: (id: string) => void;
 }
@@ -23,8 +28,12 @@ function RatioBar({ ratio }: { ratio: number | null }) {
 }
 
 /** 동별 결과 표(분석 화면과 보고서가 함께 쓴다). */
-export default function BuildingTable({ results, excludedIds, offImageIds, onToggle }: Props) {
+export default function BuildingTable({ results, excludedIds, offImageIds, imageCheck, onToggle }: Props) {
   const hasOffImage = results.some((r) => offImageIds.includes(r.id));
+  const notVisible = imageCheck?.notVisibleIds ?? [];
+  const uncertain = imageCheck?.uncertainIds ?? [];
+  const hasNotVisible = results.some((r) => notVisible.includes(r.id));
+  const hasUncertain = results.some((r) => uncertain.includes(r.id));
   return (
     <>
       <div className="table-wrap">
@@ -41,6 +50,8 @@ export default function BuildingTable({ results, excludedIds, offImageIds, onTog
                   <td>
                     {r.name}
                     {off && <span className="badge badge--warn">{OFF_IMAGE_LABEL}</span>}
+                    {notVisible.includes(r.id) && <span className="badge badge--warn">{NOT_VISIBLE_LABEL}</span>}
+                    {uncertain.includes(r.id) && <span className="badge badge--warn">{UNCERTAIN_LABEL}</span>}
                   </td>
                   <td>
                     {onToggle
@@ -62,6 +73,8 @@ export default function BuildingTable({ results, excludedIds, offImageIds, onTog
           </tbody>
         </table>
       </div>
+      {hasNotVisible && <p className="small-notice">{NOT_VISIBLE_NOTE}</p>}
+      {hasUncertain && <p className="small-notice">{UNCERTAIN_NOTE}</p>}
       {hasOffImage && <p className="small-notice">{OFF_IMAGE_NOTE}</p>}
     </>
   );

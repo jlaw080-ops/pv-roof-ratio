@@ -42,10 +42,11 @@ const Y0 = 52_007_168;
 const ZOOM = 19;
 
 function fakeStitch() {
-  const geo: GeoImage = { zoom: ZOOM, originX: X0, originY: Y0, width: 20, height: 20, mPerPx: 1 };
   let nextError: Error | null = null;
   const fake = {
     calls: 0,
+    /** 영상을 바꿀 때 쓴다(기본: 20×20 장면). */
+    makeImage: scene as () => RgbImage,
     failWith(err: Error) {
       nextError = err;
     },
@@ -56,9 +57,10 @@ function fakeStitch() {
         nextError = null;
         throw e;
       }
-      const image = scene();
+      const image = fake.makeImage();
+      const geo: GeoImage = { zoom: ZOOM, originX: X0, originY: Y0, width: image.width, height: image.height, mPerPx: 1 };
       // 무손실에 가깝게 인코딩해 저장 영상을 다시 읽어도 판정이 같게 한다.
-      const jpeg = await sharp(Buffer.from(image.data), { raw: { width: 20, height: 20, channels: 3 } })
+      const jpeg = await sharp(Buffer.from(image.data), { raw: { width: image.width, height: image.height, channels: 3 } })
         .jpeg({ quality: 100, chromaSubsampling: '4:4:4' })
         .toBuffer();
       return { image, geo, jpeg };
@@ -114,6 +116,7 @@ describe('AnalysesController', () => {
     expect(res.body.imageUrl).toBe(`/api/analyses/${id}/image`);
     expect(res.body.state).toEqual({ sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] });
     expect(res.body.autoOffsets).toEqual({}); // 작은 시험 건물은 자동 맞춤에서 옮기지 않는다
+    expect(res.body.imageCheck).toEqual(expect.objectContaining({ notVisibleIds: expect.any(Array), uncertainIds: expect.any(Array) }));
     const ringPx = res.body.buildings[0].ringPx as Pt[];
     expect(ringPx[0]![0]).toBeCloseTo(2, 3);
     expect(ringPx[0]![1]).toBeCloseTo(2, 3);
@@ -150,6 +153,21 @@ describe('AnalysesController', () => {
     expect(list[0]).toHaveProperty('ratioArray');
     expect(list.map((s: { id: string }) => s.id)).toEqual([fp.body.id, id]);
     expect(list[1]).toMatchObject({ address: '테스트 주소', ratioArray: null });
+  });
+
+  it('윤곽 자리에 건물 테두리가 보이지 않는 동은 처음부터 제외하고 알린다', async () => {
+    stitch.makeImage = () => solid(200, 200, [116, 114, 88]); // 아무것도 없는 바닥
+    const ring = ([[40, 40], [140, 40], [140, 120], [40, 120]] as Pt[]).map(([x, y]) => globalPxToLonLat([X0 + x, Y0 + y], ZOOM));
+    const empty: Building = { ...bld('e', null), ring: [...ring, ring[0]!] };
+    const res = await request(server).post('/api/analyses').send({ address: '빈 땅', buildings: [empty] }).expect(201);
+    expect(res.body.imageCheck).toEqual({ notVisibleIds: ['e'], uncertainIds: [] });
+    expect(res.body.state.excludedIds).toEqual(['e']);
+    expect(res.body.results[0]).toMatchObject({ included: false });
+    // 사용자가 다시 포함해도 확인 결과는 남는다
+    const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+    const rerun = await request(server).post(`/api/analyses/${res.body.id}/run`).send(base).expect(200);
+    expect(rerun.body.results[0]).toMatchObject({ included: true });
+    expect(rerun.body.imageCheck.notVisibleIds).toEqual(['e']);
   });
 
   it('mask PNG has the image size, red module and array pixels', async () => {

@@ -27,6 +27,14 @@ export interface AnalysisView {
   results: BuildingResult[]; totals: Totals;
   /** 처음 분석할 때 자동 맞춤으로 정한 동별 윤곽 이동(px). '위치 초기화'는 이 값으로 되돌린다. */
   autoOffsets: Record<string, Pt>;
+  /** 처음 분석할 때 영상에서 건물 테두리가 보이는지 확인한 결과. */
+  imageCheck: ImageCheck;
   notice: string; disclaimer: string;                          // Global Constraints의 두 문구
+}
+export interface ImageCheck {
+  /** 윤곽 자리에 건물 테두리가 거의 보이지 않는 동(처음에 제외함). */
+  notVisibleIds: string[];
+  /** 테두리가 일부만 보여 확인이 필요한 동(포함한 채 경고만). */
+  uncertainIds: string[];
 }
 export interface AnalysisSummary { id: string; createdAt: string; address: string; ratioArray: number | null }

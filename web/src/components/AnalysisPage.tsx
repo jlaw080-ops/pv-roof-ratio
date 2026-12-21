@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dragAll, dragBuilding, offsetsEqual, partlyOffImageIds, resetOffsets, setSensitivity, toggleExcluded } from '../adjust';
 import { ApiError, apiUrl, getAnalysis, runAnalysis, xlsxUrl } from '../api';
+import { NOT_VISIBLE_LABEL } from '../format';
 import { analysisHash } from '../route';
 import { isTruthMode, polygonAreaM2 } from '../truth';
 import type { AdjustState, AnalysisView, Pt } from '../types';
@@ -145,6 +146,7 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
 
   const autoOffsets = view.autoOffsets ?? {};
   const autoCount = Object.keys(autoOffsets).length;
+  const notVisibleCount = view.imageCheck?.notVisibleIds.length ?? 0;
   const offImageIds = partlyOffImageIds(view.geo, view.buildings, view.results);
   const truthAreaM2 = truthPolygons.reduce((s, p) => s + polygonAreaM2(p, view.geo.mPerPx), 0);
 
@@ -197,6 +199,11 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
         {autoCount > 0 && (
           <p className="small-notice">
             항공영상에서 고층 건물은 옥상이 비스듬히 밀려 보이므로, 처음 분석할 때 {autoCount}개 동의 윤곽을 옥상 위치로 자동으로 옮겼습니다. 어긋난 동은 [윤곽 위치 맞추기]로 직접 옮길 수 있습니다.
+          </p>
+        )}
+        {notVisibleCount > 0 && (
+          <p className="small-notice warn-notice">
+            {notVisibleCount}개 동은 영상의 윤곽 자리에 건물이 보이지 않아 처음부터 제외했습니다(오른쪽 표의 ‘{NOT_VISIBLE_LABEL}’). 영상에서 건물이 보이면 표에서 다시 포함하세요.
           </p>
         )}
         {adjustMode && <p className="small-notice">윤곽을 끌면 그 동만, Shift를 누르고 끌면 전체 윤곽이 움직입니다.</p>}

@@ -31,6 +31,7 @@ const LIMITATIONS = [
   '면적은 위에서 본 수평 투영면적입니다.',
   '그림자 속 모듈과 검은색 모듈은 검출되지 않을 수 있습니다.',
   '고층 건물은 영상에서 옥상이 바닥 윤곽과 어긋나 보이므로, 윤곽을 옥상 위치로 자동으로 맞추고(필요하면 직접 조정) 계산했습니다.',
+  '윤곽 자리에 건물 테두리가 거의 보이지 않는 동(건물 데이터와 영상의 시점 차이 등)은 처음부터 제외하고 표에 표시했습니다.',
   '모듈 픽셀 기준은 하한, 어레이 외곽 기준은 프레임과 모듈 사이 틈을 포함한 값입니다.',
 ];
 
@@ -120,7 +121,7 @@ function Report({ view }: { view: AnalysisView }) {
 
         <section className="report__section">
           <h3>동별 결과</h3>
-          <BuildingTable results={view.results} excludedIds={excludedIds} offImageIds={offImageIds} />
+          <BuildingTable results={view.results} excludedIds={excludedIds} offImageIds={offImageIds} imageCheck={view.imageCheck} />
         </section>
 
         <section className="report__section">

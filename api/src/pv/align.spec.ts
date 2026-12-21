@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Pt } from '../geo/tile-math.js';
-import { autoAlign, nearestPointToLines } from './align.js';
+import { autoAlign, nearestPointToLines, robustNadir } from './align.js';
 import type { RgbImage } from './classify.js';
 
 const W = 600;
@@ -47,7 +47,9 @@ describe('autoAlign', () => {
   ];
 
   it('윤곽을 밀린 옥상 위치로 옮긴다', () => {
-    const out = autoAlign(scene(blds), blds.map((b) => ({ id: b.id, ringPx: rect(b.x, b.y, 80, 60) })));
+    const { offsets: out, notVisibleIds, uncertainIds } = autoAlign(scene(blds), blds.map((b) => ({ id: b.id, ringPx: rect(b.x, b.y, 80, 60) })));
+    expect(notVisibleIds).toEqual([]);
+    expect(uncertainIds).toEqual([]);
     for (const b of blds) {
       expect(Math.abs(out[b.id][0] - b.shift[0])).toBeLessThanOrEqual(2);
       expect(Math.abs(out[b.id][1] - b.shift[1])).toBeLessThanOrEqual(2);
@@ -56,15 +58,52 @@ describe('autoAlign', () => {
 
   it('이미 맞는 윤곽은 옮기지 않는다', () => {
     const zero = blds.map((b) => ({ ...b, shift: [0, 0] as Pt }));
-    const out = autoAlign(scene(zero), zero.map((b) => ({ id: b.id, ringPx: rect(b.x, b.y, 80, 60) })));
+    const { offsets: out } = autoAlign(scene(zero), zero.map((b) => ({ id: b.id, ringPx: rect(b.x, b.y, 80, 60) })));
     for (const b of zero) expect(out[b.id]).toEqual([0, 0]);
   });
 
   it('작은 건물과 꼭짓점이 부족한 윤곽은 [0,0]', () => {
-    const out = autoAlign(scene(blds), [
+    const { offsets } = autoAlign(scene(blds), [
       { id: 'small', ringPx: rect(300, 300, 20, 20) },
       { id: 'bad', ringPx: [[1, 1], [5, 5]] },
     ]);
-    expect(out).toEqual({ small: [0, 0], bad: [0, 0] });
+    expect(offsets).toEqual({ small: [0, 0], bad: [0, 0] });
+  });
+
+  it('아주 작은 윤곽은 테두리 확인을 하지 않는다', () => {
+    const r = autoAlign(scene(blds), [{ id: 'tiny', ringPx: rect(300, 300, 10, 10) }]);
+    expect(r.notVisibleIds).toEqual([]);
+    expect(r.uncertainIds).toEqual([]);
+    expect(r.edgeCoverage.tiny).toBeUndefined();
+  });
+
+  it('건물이 없는 빈 바닥 위의 윤곽은 확인 불가로 표시한다', () => {
+    const items = [
+      ...blds.map((b) => ({ id: b.id, ringPx: rect(b.x, b.y, 80, 60) })),
+      { id: 'empty', ringPx: rect(260, 260, 80, 60) }, // 영상 한가운데 아무것도 없는 곳
+    ];
+    const r = autoAlign(scene(blds), items);
+    expect(r.notVisibleIds).toEqual(['empty']);
+    expect(r.offsets.empty).toEqual([0, 0]);
+    expect(r.edgeCoverage.empty).toBeLessThan(0.1);
+    for (const b of blds) expect(r.edgeCoverage[b.id]).toBeGreaterThan(0.9);
+  });
+});
+
+describe('robustNadir', () => {
+  it('바깥쪽과 크게 어긋나게 움직인 동은 빼고 중심을 다시 찾는다', () => {
+    // 중심 (100,100)에서 바깥쪽으로 움직인 세 동 + 엉뚱한 방향으로 움직인 한 동
+    const lines = [
+      { p: [200, 100] as Pt, d: [10, 0] as Pt, w: 10 },
+      { p: [100, 200] as Pt, d: [0, 10] as Pt, w: 10 },
+      { p: [200, 200] as Pt, d: [7, 7] as Pt, w: 10 },
+      { p: [0, 200] as Pt, d: [30, 5] as Pt, w: 30 },
+    ];
+    const n = robustNadir(lines)!;
+    expect(n[0]).toBeCloseTo(100, 0);
+    expect(n[1]).toBeCloseTo(100, 0);
+  });
+  it('직선이 2개 미만이면 null', () => {
+    expect(robustNadir([{ p: [0, 0], d: [1, 0], w: 1 }])).toBeNull();
   });
 });

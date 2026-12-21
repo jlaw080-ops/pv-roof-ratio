@@ -18,7 +18,7 @@ import { DISCLAIMER, NOTICE } from '../notices.js';
 import { autoAlign } from '../pv/align.js';
 import { analyzeBuildings, type AnalyzeItem } from '../pv/analyze.js';
 import { paramsFromSensitivity, type RgbImage } from '../pv/classify.js';
-import type { AdjustState, AnalysisSummary, AnalysisView, Building, BuildingResult } from '../types.js';
+import type { AdjustState, AnalysisSummary, AnalysisView, Building, BuildingResult, ImageCheck } from '../types.js';
 import { TileFetchError } from '../vworld/vworld.client.js';
 import {
   ANALYSES_REPOSITORY,
@@ -113,13 +113,20 @@ export class AnalysesService {
     // 다시 계산할 때와 같은 결과가 나오도록, 저장하는 JPEG를 풀어 그 픽셀로 계산한다.
     const image = await decodeJpeg(jpeg);
     // 영상의 건물 기울어짐 때문에 바닥 윤곽이 옥상에서 밀려 있으므로, 처음 윤곽 위치를 자동으로 맞춘다.
-    const autoOffsets = autoAlign(
+    // 같은 과정에서, 윤곽 자리에 건물 테두리가 보이지 않는 동(건물 데이터와 영상의 시점 차이 등)을 찾아
+    // 처음부터 제외하고 표시한다. 사용자가 다시 포함할 수 있다.
+    const aligned = autoAlign(
       image,
       buildings.map((b) => ({ id: b.id, ringPx: ringPxOf(b, geo, DEFAULT_STATE) })),
     );
-    const state: AdjustState = { ...DEFAULT_STATE, offsets: nonZero(autoOffsets) };
+    const imageCheck: ImageCheck = { notVisibleIds: aligned.notVisibleIds, uncertainIds: aligned.uncertainIds };
+    const state: AdjustState = {
+      ...DEFAULT_STATE,
+      offsets: nonZero(aligned.offsets),
+      excludedIds: [...aligned.notVisibleIds],
+    };
     const computed = await this.compute(image, geo, buildings, state);
-    const result = { ...computed.result, autoOffsets: state.offsets };
+    const result = { ...computed.result, autoOffsets: state.offsets, imageCheck };
     const row = await this.repo.create({ address, buildings, geo, state, result }, jpeg, computed.maskPng);
     return this.view(row, computed.maskPng);
   }
@@ -128,7 +135,7 @@ export class AnalysesService {
     const row = await this.load(id);
     const image = await decodeJpeg(await this.stored(() => this.repo.getImage(row.imagePath)));
     const computed = await this.compute(image, row.geo, row.buildings, state);
-    const result = { ...computed.result, autoOffsets: row.result.autoOffsets ?? {} };
+    const result = { ...computed.result, autoOffsets: row.result.autoOffsets ?? {}, imageCheck: row.result.imageCheck };
     await this.repo.update(id, state, result, computed.maskPng);
     return this.view({ ...row, state, result }, computed.maskPng);
   }
@@ -208,6 +215,7 @@ export class AnalysesService {
       results: row.result.results,
       totals: row.result.totals,
       autoOffsets: row.result.autoOffsets ?? {},
+      imageCheck: row.result.imageCheck ?? { notVisibleIds: [], uncertainIds: [] },
       notice: NOTICE,
       disclaimer: DISCLAIMER,
     };

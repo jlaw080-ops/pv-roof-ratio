@@ -59,7 +59,7 @@ export default function ResultsPanel({ view, excludedIds, offImageIds, sensitivi
         </section>
       )}
 
-      <BuildingTable results={view.results} excludedIds={excludedIds} offImageIds={offImageIds} onToggle={onToggle} />
+      <BuildingTable results={view.results} excludedIds={excludedIds} offImageIds={offImageIds} imageCheck={view.imageCheck} onToggle={onToggle} />
     </div>
   );
 }

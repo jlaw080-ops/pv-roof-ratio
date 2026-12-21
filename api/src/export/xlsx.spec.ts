@@ -23,6 +23,7 @@ function view(): AnalysisView {
     ],
     totals: { denominatorM2: 100, moduleAreaM2: 25, arrayAreaM2: 49, ratioModule: 0.25, ratioArray: 0.49 },
     autoOffsets: {},
+    imageCheck: { notVisibleIds: [], uncertainIds: [] },
     notice: NOTICE,
     disclaimer: DISCLAIMER,
   };

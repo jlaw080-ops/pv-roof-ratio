@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { BlobNotFoundError, del as blobDel, get as blobGet, put as blobPut } from '@vercel/blob';
 import type { GeoImage, Pt } from '../geo/tile-math.js';
-import type { AdjustState, AnalysisSummary, AnalysisView, Building } from '../types.js';
+import type { AdjustState, AnalysisSummary, AnalysisView, Building, ImageCheck } from '../types.js';
 
 export const ANALYSES_REPOSITORY = Symbol('ANALYSES_REPOSITORY');
 
@@ -13,7 +13,10 @@ export interface AnalysisRow {
   buildings: Building[];
   geo: GeoImage;
   state: AdjustState;
-  result: Pick<AnalysisView, 'params' | 'results' | 'totals'> & { autoOffsets?: Record<string, Pt> };
+  result: Pick<AnalysisView, 'params' | 'results' | 'totals'> & {
+    autoOffsets?: Record<string, Pt>;
+    imageCheck?: ImageCheck;
+  };
   imagePath: string;
 }
 

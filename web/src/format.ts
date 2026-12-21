@@ -11,6 +11,8 @@ export function m2(a: number): string {
 export const BUILDING_COLUMNS = ['동', '포함', '건축면적(㎡)', '분모 기준', '옥상 영상면적(㎡)', '모듈 픽셀 면적(㎡)', '모듈 픽셀 비율', '어레이 외곽 면적(㎡)', '어레이 외곽 비율', '그림자 비율', '신뢰도'] as const;
 
 export const OFF_IMAGE_LABEL = '영상 일부 밖';
+export const NOT_VISIBLE_LABEL = '영상에 건물 안 보임';
+export const UNCERTAIN_LABEL = '건물 확인 필요';
 
 const SEOUL_DATE = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
 
