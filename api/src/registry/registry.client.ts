@@ -63,7 +63,9 @@ export class RegistryClient {
         numOfRows: '100',
         pageNo: String(page),
       });
-      const url = `${BASE}/${op}?serviceKey=${encodeURIComponent(this.key)}&${q}`;
+      // Encoding 키(이미 %xx가 들어 있음)를 넣어도, Decoding 키를 넣어도 되게 한다.
+      const key = /%[0-9A-Fa-f]{2}/.test(this.key) ? this.key : encodeURIComponent(this.key);
+      const url = `${BASE}/${op}?serviceKey=${key}&${q}`;
       let res: Response;
       try {
         res = await this.fetchFn(url);
@@ -89,6 +91,9 @@ export class RegistryClient {
       }
       if (!body?.response) {
         // 공공데이터포털 게이트웨이 오류는 다른 모양으로 온다. 키를 담지 않는 짧은 요약만 알린다.
+        if (/SERVICE_KEY|서비스키/.test(text)) {
+          throw new RegistryError('건축물대장 인증키가 아직 등록(승인 반영)되지 않았습니다. 승인 후 1~2시간 뒤 다시 시도해 주세요.');
+        }
         throw new RegistryError(`건축물대장 응답 형식이 예상과 다릅니다: ${text.slice(0, 150)}`);
       }
       const b = body?.response?.body;
