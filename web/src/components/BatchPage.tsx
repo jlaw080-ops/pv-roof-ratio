@@ -130,7 +130,7 @@ export default function BatchPage({ id }: { id: string }) {
         <div className="table-wrap">
           <table className="results-table">
             <thead>
-              <tr><th>#</th><th>단지</th><th>준공일</th><th>상태</th><th>어레이 비율</th><th>모듈 비율</th><th>분모 합 / 대장 / 목록 건축면적</th><th>검토 필요</th><th>확인</th></tr>
+              <tr><th>#</th><th>단지</th><th>준공일</th><th>상태</th><th>대표 비율</th><th>어레이 비율(윤곽)</th><th>분모 합 / 대장 / 목록 건축면적</th><th>검토 필요</th><th>확인</th></tr>
             </thead>
             <tbody>
               {shown.map(({ x, i }) => (
@@ -146,8 +146,10 @@ export default function BatchPage({ id }: { id: string }) {
                       : x.status === 'done' ? '완료' : x.status === 'failed' ? <span className="error">실패</span> : '대기'}
                     {x.error && <div className="muted small">{x.error}</div>}
                   </td>
+                  <td title={x.refSource === 'list' ? '분모: 목록 건축면적' : x.refSource === 'registry' ? '분모: 건축물대장' : x.refSource === 'outline' ? '분모: 윤곽 면적' : ''}>
+                    {x.status === 'done' ? <>{pct(x.ratioRef ?? null)}<span className="small"> {x.refSource === 'list' ? '목록' : x.refSource === 'registry' ? '대장' : x.refSource === 'outline' ? '윤곽' : ''}</span></> : '—'}
+                  </td>
                   <td>{x.status === 'done' ? pct(x.ratioArray ?? null) : '—'}</td>
-                  <td>{x.status === 'done' ? pct(x.ratioModule ?? null) : '—'}</td>
                   <td>
                     {x.denominatorM2 !== undefined ? m2(x.denominatorM2) : '—'} / {x.regAreaM2 ? m2(x.regAreaM2) : x.regError ? '조회 실패' : '—'} / {x.listedAreaM2 !== null ? m2(x.listedAreaM2) : '—'}
                     {x.buildingCount !== undefined && <div className="muted small">{x.buildingCount}개 동</div>}

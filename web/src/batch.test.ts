@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeFlags, itemsFromCsv, parseCsv, runOne, type BatchItem, type RunDeps } from './batch';
+import { computeFlags, itemsFromCsv, pickDenominator, parseCsv, runOne, type BatchItem, type RunDeps } from './batch';
 import type { AnalysisView, Building } from './types';
 
 const CSV = `\uFEFF시도,시군구,단지명,구역·조합,유형,준공일,세대수,동수,주소,위도,경도,좌표 정밀도,건축면적(㎡),준공일 기준
@@ -31,7 +31,7 @@ describe('itemsFromCsv', () => {
 
 const view = (over: Partial<AnalysisView['totals']> = {}, notVisible = 0, n = 10): Pick<AnalysisView, 'totals' | 'results' | 'imageCheck'> & { id: string } => ({
   id: 'v1',
-  totals: { denominatorM2: 20000, moduleAreaM2: 0, arrayAreaM2: 0, manualAreaM2: 0, erasedAreaM2: 0, ratioModule: 0.15, ratioArray: 0.2, ...over },
+  totals: { denominatorM2: 20000, moduleAreaM2: 0, arrayAreaM2: 4000, manualAreaM2: 0, erasedAreaM2: 0, ratioModule: 0.15, ratioArray: 0.2, ...over },
   results: Array.from({ length: n }, (_, i) => ({ id: `b${i}`, included: true })) as AnalysisView['results'],
   imageCheck: { notVisibleIds: Array.from({ length: notVisible }, (_, i) => `b${i}`), uncertainIds: [] },
 });
@@ -46,12 +46,12 @@ describe('computeFlags', () => {
     expect(computeFlags(item, view(), TODAY)).toEqual([]);
   });
   it('건축면적이 30% 넘게 다르면 다른 단지일 수 있다고 표시', () => {
-    expect(computeFlags(item, view({ denominatorM2: 5000 }), TODAY)).toContain('area_mismatch');
+    expect(computeFlags(item, view({ denominatorM2: 5000 }), TODAY)).toContain('outline_mismatch');
   });
   it('최근 준공인데 안 보이는 동이 많거나 비율이 매우 낮으면 준공 전 영상으로 본다', () => {
     expect(computeFlags(item, view({}, 4), TODAY)).toEqual(['not_visible', 'pre_completion']);
-    expect(computeFlags(item, view({ ratioArray: 0.01 }), TODAY)).toEqual(['low_ratio', 'pre_completion']);
-    expect(computeFlags({ ...item, completionDate: '2021-12-30' }, view({ ratioArray: 0.01 }), TODAY)).toEqual(['low_ratio']);
+    expect(computeFlags(item, view({ ratioArray: 0.01, arrayAreaM2: 200 }), TODAY)).toEqual(['low_ratio', 'pre_completion']);
+    expect(computeFlags({ ...item, completionDate: '2021-12-30' }, view({ ratioArray: 0.01, arrayAreaM2: 200 }), TODAY)).toEqual(['low_ratio']);
   });
 });
 
@@ -90,5 +90,13 @@ describe('runOne', () => {
     expect(none).toMatchObject({ status: 'failed', flags: ['no_buildings'] });
     const err = await runOne({ ...item, coordPrecise: false, lat: null, lon: null }, deps({ geocode: async () => { throw new Error('주소를 찾지 못했습니다.'); } }));
     expect(err).toMatchObject({ status: 'failed', error: '주소를 찾지 못했습니다.' });
+  });
+});
+
+describe('pickDenominator', () => {
+  it('prefers the listed area, then the registry, then the outline', () => {
+    expect(pickDenominator({ listedAreaM2: 1000, regAreaM2: 900 }, 800)).toEqual({ m2: 1000, source: 'list' });
+    expect(pickDenominator({ listedAreaM2: null, regAreaM2: 900 }, 800)).toEqual({ m2: 900, source: 'registry' });
+    expect(pickDenominator({ listedAreaM2: null }, 800)).toEqual({ m2: 800, source: 'outline' });
   });
 });

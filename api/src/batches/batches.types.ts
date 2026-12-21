@@ -26,6 +26,11 @@ export interface BatchItem {
   regMainCount?: number;
   /** 건축물대장을 못 받았을 때의 이유. */
   regError?: string;
+  /** 대표 분모(㎡): 목록 건축면적 → 대장 → 윤곽 면적 순. */
+  refDenomM2?: number;
+  refSource?: 'list' | 'registry' | 'outline';
+  /** 어레이 면적 ÷ 대표 분모 */
+  ratioRef?: number | null;
   buildingCount?: number;
   /** 검토가 필요한 이유(웹이 정한 짧은 코드). */
   flags?: string[];

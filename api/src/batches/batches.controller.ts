@@ -43,6 +43,9 @@ function parseItem(v: unknown): BatchItem | null {
     optional(v.regAreaM2, isNumOrNull) &&
     optional(v.regMainCount, (x) => Number.isInteger(x)) &&
     optional(v.regError, (x) => isStr(x, 300)) &&
+    optional(v.refDenomM2, (x) => typeof x === 'number' && Number.isFinite(x)) &&
+    optional(v.refSource, (x) => x === 'list' || x === 'registry' || x === 'outline') &&
+    optional(v.ratioRef, isNumOrNull) &&
     optional(v.flags, (x) => Array.isArray(x) && x.length <= 20 && x.every((f) => isStr(f, 40))) &&
     optional(v.error, (x) => isStr(x, 500)) &&
     optional(v.reviewed, (x) => typeof x === 'boolean');
@@ -53,7 +56,7 @@ function parseItem(v: unknown): BatchItem | null {
     listedAreaM2: v.listedAreaM2 as number | null, completionDate: v.completionDate as string | null,
     households: v.households as number | null, status: v.status as BatchItem['status'],
   };
-  for (const k of ['analysisId', 'ratioArray', 'ratioModule', 'denominatorM2', 'arrayAreaM2', 'regAreaM2', 'regMainCount', 'regError', 'buildingCount', 'flags', 'error', 'reviewed'] as const) {
+  for (const k of ['analysisId', 'ratioArray', 'ratioModule', 'denominatorM2', 'arrayAreaM2', 'regAreaM2', 'regMainCount', 'regError', 'refDenomM2', 'refSource', 'ratioRef', 'buildingCount', 'flags', 'error', 'reviewed'] as const) {
     if (v[k] !== undefined) (item as unknown as Record<string, unknown>)[k] = v[k];
   }
   return item;

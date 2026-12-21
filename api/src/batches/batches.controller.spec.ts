@@ -65,9 +65,9 @@ describe('BatchesController', () => {
     await wb.xlsx.load(x.body as Buffer);
     const ws = wb.getWorksheet('단지별')!;
     expect(ws.getCell('B2').value).toBe('가');
-    expect(ws.getCell('G2').value).toBe(0.2);
-    expect(ws.getCell('P2').value).toBe('영상이 준공 전으로 보임');
-    expect(ws.getCell('Q2').value).toBe('확인함');
+    expect(ws.getCell('J2').value).toBe(0.2);
+    expect(ws.getCell('S2').value).toBe('영상이 준공 전으로 보임');
+    expect(ws.getCell('T2').value).toBe('확인함');
     expect(ws.getCell('F3').value).toBe('실패');
   });
 

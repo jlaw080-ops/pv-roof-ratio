@@ -9,12 +9,13 @@ export const FLAG_LABELS: Record<string, string> = {
   not_visible: '영상에 안 보이는 동이 많음',
   low_ratio: '설치비율이 매우 낮음',
   no_buildings: '건물을 찾지 못함',
-  outline_mismatch: '건물 윤곽 면적이 건축물대장과 크게 다름(윤곽 데이터가 옛것일 수 있음)',
+  outline_mismatch: '건물 윤곽 면적이 목록·대장 건축면적과 크게 다름(윤곽 데이터가 옛것일 수 있음)',
   reg_mismatch: '건축물대장 건축면적이 목록과 다름',
 };
 
 export const BATCH_COLUMNS = [
-  '번호', '단지명', '주소', '준공일', '세대수', '상태', '어레이 외곽 비율', '모듈 픽셀 비율',
+  '번호', '단지명', '주소', '준공일', '세대수', '상태', '대표 비율(어레이 ÷ 대표 분모)', '대표 분모(㎡)', '분모 출처',
+  '어레이 외곽 비율(윤곽 기준)', '모듈 픽셀 비율(윤곽 기준)',
   '분모 합(㎡)', '목록 건축면적(㎡)', '분석 동 수',
   '대장 건축면적(㎡)', '대장 동 수', '대장 대비 차이', '어레이 ÷ 대장 건축면적', '검토 필요', '사람 확인', '분석 ID', '오류',
 ] as const;
@@ -26,11 +27,13 @@ export async function buildBatchWorkbook(b: Batch): Promise<Buffer> {
   ws.columns = BATCH_COLUMNS.map((h) => ({ width: Math.max(10, h.length + 6) }));
   ws.getColumn(2).width = 28;
   ws.getColumn(3).width = 36;
-  ws.getColumn(16).width = 40;
+  ws.getColumn(19).width = 40;
   b.items.forEach((it, i) => {
     const row = ws.addRow([
       i + 1, it.name, it.address, it.completionDate, it.households,
       it.status === 'done' ? '완료' : it.status === 'failed' ? '실패' : '대기',
+      it.ratioRef ?? null, it.refDenomM2 ?? null,
+      it.refSource === 'list' ? '목록 건축면적' : it.refSource === 'registry' ? '건축물대장' : it.refSource === 'outline' ? '윤곽 면적' : '',
       it.ratioArray ?? null, it.ratioModule ?? null, it.denominatorM2 ?? null, it.listedAreaM2,
       it.buildingCount ?? null,
       it.regAreaM2 ?? (it.regError ? `대장 조회 실패: ${it.regError}` : null),
@@ -41,8 +44,8 @@ export async function buildBatchWorkbook(b: Batch): Promise<Buffer> {
       it.reviewed ? '확인함' : '',
       it.analysisId ?? '', it.error ?? '',
     ]);
-    for (const c of [7, 8, 14, 15]) row.getCell(c).numFmt = '0.0%';
-    for (const c of [9, 10, 12]) row.getCell(c).numFmt = '#,##0';
+    for (const c of [7, 10, 11, 17, 18]) row.getCell(c).numFmt = '0.0%';
+    for (const c of [8, 12, 13, 15]) row.getCell(c).numFmt = '#,##0';
   });
   const info = wb.addWorksheet('안내');
   info.columns = [{ width: 100 }];
@@ -50,6 +53,7 @@ export async function buildBatchWorkbook(b: Batch): Promise<Buffer> {
     `목록: ${b.name}`,
     '자동 분석 결과입니다. 사람이 분석 화면에서 윤곽·오인식·누락을 확인한 단지는 "사람 확인"에 표시됩니다.',
     '영상(브이월드 항공영상)은 촬영 시점이 준공보다 이를 수 있어, 최근 준공 단지는 설치비율이 실제보다 낮게 나올 수 있습니다.',
+    '대표 비율: 어레이 면적 ÷ 대표 분모. 대표 분모는 목록 건축면적이 있으면 그 값, 없으면 건축물대장, 둘 다 없으면 분석한 윤곽 면적입니다.',
     '대장 건축면적: 국토교통부 건축물대장(총괄표제부, 없으면 동별 표제부 합). "대장 대비 차이"는 분석 분모 ÷ 대장 − 1이며, 크면 윤곽 데이터가 옛것이거나 다른 건물을 잡은 것입니다.',
   ]) info.addRow([line]);
   return Buffer.from(await wb.xlsx.writeBuffer());
