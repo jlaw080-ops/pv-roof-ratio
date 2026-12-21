@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dragAll, dragBuilding, initialState, partlyOffImageIds, resetOffsets, setSensitivity, toggleExcluded } from './adjust';
+import { dragAll, dragBuilding, initialState, offsetsEqual, partlyOffImageIds, resetOffsets, setSensitivity, toggleExcluded } from './adjust';
 import type { Pt } from './types';
 
 describe('adjust', () => {
@@ -57,5 +57,25 @@ describe('resetOffsets', () => {
     expect(s.offsets).toEqual({ a: [1, 1] });
     expect(s.globalOffset).toEqual([5, -3]);
     expect(r.excludedIds).not.toBe(s.excludedIds);
+  });
+
+  it('base를 주면 그 이동(자동 맞춤)으로 돌아가고 base는 바꾸지 않는다', () => {
+    const base = { a: [3, 4] as [number, number] };
+    const s = dragAll(dragBuilding(initialState(), 'b', 9, 9), 1, 1);
+    const r = resetOffsets(s, base);
+    expect(r.offsets).toEqual({ a: [3, 4] });
+    expect(r.globalOffset).toEqual([0, 0]);
+    r.offsets.a[0] = 99;
+    expect(base.a).toEqual([3, 4]);
+  });
+});
+
+describe('offsetsEqual', () => {
+  it('전체 이동이 없고 동별 이동이 base와 같으면 true ([0,0]은 없는 것과 같다)', () => {
+    const base = { a: [3, 4] as [number, number] };
+    expect(offsetsEqual(resetOffsets(initialState(), base), base)).toBe(true);
+    expect(offsetsEqual(dragBuilding(initialState(), 'z', 0, 0))).toBe(true);
+    expect(offsetsEqual(initialState(), base)).toBe(false);
+    expect(offsetsEqual(dragAll(resetOffsets(initialState(), base), 1, 0), base)).toBe(false);
   });
 });

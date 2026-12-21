@@ -113,6 +113,7 @@ describe('AnalysesController', () => {
     const id = res.body.id;
     expect(res.body.imageUrl).toBe(`/api/analyses/${id}/image`);
     expect(res.body.state).toEqual({ sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] });
+    expect(res.body.autoOffsets).toEqual({}); // 작은 시험 건물은 자동 맞춤에서 옮기지 않는다
     const ringPx = res.body.buildings[0].ringPx as Pt[];
     expect(ringPx[0]![0]).toBeCloseTo(2, 3);
     expect(ringPx[0]![1]).toBeCloseTo(2, 3);
@@ -136,6 +137,7 @@ describe('AnalysesController', () => {
     // 상태가 저장되어 다시 열면 그대로
     const again = await request(server).get(`/api/analyses/${id}`).expect(200);
     expect(again.body.state.offsets).toEqual({ a: [100, 0] });
+    expect(again.body.autoOffsets).toEqual({}); // 다시 계산해도 자동 맞춤 값은 그대로
     expect(again.body.results[0]).toMatchObject({ ratioModule: null, lowConfidence: false });
     expect(again.body.maskPng.startsWith('data:image/png;base64,')).toBe(true);
 

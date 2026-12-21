@@ -35,12 +35,24 @@ export function dragAll(s: AdjustState, dx: number, dy: number): AdjustState {
   return c;
 }
 
-/** 윤곽 이동(전체·동별)만 되돌린다. 민감도와 제외 목록은 그대로. */
-export function resetOffsets(s: AdjustState): AdjustState {
+/**
+ * 윤곽 이동(전체·동별)만 base(기본: 이동 없음)로 되돌린다. 민감도와 제외 목록은 그대로.
+ * base에 자동 맞춤 값을 주면 자동 맞춤 위치로 돌아간다.
+ */
+export function resetOffsets(s: AdjustState, base: Record<string, Pt> = {}): AdjustState {
   const c = copy(s);
   c.globalOffset = [0, 0];
   c.offsets = {};
+  for (const [k, v] of Object.entries(base)) c.offsets[k] = [v[0], v[1]];
   return c;
+}
+
+/** 윤곽 이동이 base와 같은가. */
+export function offsetsEqual(s: AdjustState, base: Record<string, Pt> = {}): boolean {
+  if (s.globalOffset[0] !== 0 || s.globalOffset[1] !== 0) return false;
+  const norm = (o: Record<string, Pt>) =>
+    Object.entries(o).filter(([, [x, y]]) => x !== 0 || y !== 0).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify(norm(s.offsets)) === JSON.stringify(norm(base));
 }
 
 export function toggleExcluded(s: AdjustState, id: string): AdjustState {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { dragAll, dragBuilding, partlyOffImageIds, resetOffsets, setSensitivity, toggleExcluded } from '../adjust';
+import { dragAll, dragBuilding, offsetsEqual, partlyOffImageIds, resetOffsets, setSensitivity, toggleExcluded } from '../adjust';
 import { ApiError, apiUrl, getAnalysis, runAnalysis, xlsxUrl } from '../api';
 import { analysisHash } from '../route';
 import { isTruthMode, polygonAreaM2 } from '../truth';
@@ -120,10 +120,11 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
     void submit(next);
   }
 
-  function onResetOffsets() {
+  /** base: 되돌아갈 윤곽 이동. 자동 맞춤 위치 또는 {}(원래 윤곽). */
+  function onResetOffsets(base: Record<string, Pt>) {
     const cur = stateRef.current;
-    if (cur.globalOffset[0] === 0 && cur.globalOffset[1] === 0 && Object.keys(cur.offsets).length === 0) return;
-    const next = resetOffsets(cur);
+    if (offsetsEqual(cur, base)) return;
+    const next = resetOffsets(cur, base);
     updateState(next);
     void submit(next);
   }
@@ -142,6 +143,8 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
     };
   });
 
+  const autoOffsets = view.autoOffsets ?? {};
+  const autoCount = Object.keys(autoOffsets).length;
   const offImageIds = partlyOffImageIds(view.geo, view.buildings, view.results);
   const truthAreaM2 = truthPolygons.reduce((s, p) => s + polygonAreaM2(p, view.geo.mPerPx), 0);
 
@@ -161,8 +164,13 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
             윤곽 위치 맞추기
           </button>
           {adjustMode && (
-            <button type="button" className="secondary" onClick={onResetOffsets}>
-              위치 초기화
+            <button type="button" className="secondary" onClick={() => onResetOffsets(autoOffsets)}>
+              {autoCount > 0 ? '자동 맞춤 위치로' : '위치 초기화'}
+            </button>
+          )}
+          {adjustMode && autoCount > 0 && (
+            <button type="button" className="secondary" onClick={() => onResetOffsets({})}>
+              원래 윤곽 위치로
             </button>
           )}
           {truthEnabled && (
@@ -186,6 +194,11 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
           </button>
           <a className="button-link" href={xlsxUrl(id)} download>엑셀</a>
         </div>
+        {autoCount > 0 && (
+          <p className="small-notice">
+            항공영상에서 고층 건물은 옥상이 비스듬히 밀려 보이므로, 처음 분석할 때 {autoCount}개 동의 윤곽을 옥상 위치로 자동으로 옮겼습니다. 어긋난 동은 [윤곽 위치 맞추기]로 직접 옮길 수 있습니다.
+          </p>
+        )}
         {adjustMode && <p className="small-notice">윤곽을 끌면 그 동만, Shift를 누르고 끌면 전체 윤곽이 움직입니다.</p>}
         {truthDrawing && <p className="small-notice">영상을 클릭해 꼭짓점을 찍고, 더블클릭으로 닫습니다. 그린 참값은 저장하지 않습니다.</p>}
         <ImageryCanvas

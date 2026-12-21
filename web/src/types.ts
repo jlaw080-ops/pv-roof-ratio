@@ -49,6 +49,8 @@ export interface AnalysisView {
   params: PvParams; state: AdjustState;
   buildings: Array<Building & { ringPx: Pt[] }>;               // ringPx는 이동을 반영한 영상 좌표
   results: BuildingResult[]; totals: Totals;
+  /** 처음 분석할 때 자동 맞춤으로 정한 동별 윤곽 이동(px). 예전 기록은 없을 수 있다. */
+  autoOffsets?: Record<string, Pt>;
   notice: string; disclaimer: string;                          // Global Constraints의 두 문구
 }
 export interface AnalysisSummary { id: string; createdAt: string; address: string; ratioArray: number | null }

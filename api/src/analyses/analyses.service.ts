@@ -15,6 +15,7 @@ import {
   bboxOfBuildings,
 } from '../imagery/stitch.service.js';
 import { DISCLAIMER, NOTICE } from '../notices.js';
+import { autoAlign } from '../pv/align.js';
 import { analyzeBuildings, type AnalyzeItem } from '../pv/analyze.js';
 import { paramsFromSensitivity, type RgbImage } from '../pv/classify.js';
 import type { AdjustState, AnalysisSummary, AnalysisView, Building, BuildingResult } from '../types.js';
@@ -37,6 +38,11 @@ export const DEFAULT_STATE: AdjustState = { sensitivity: 0, globalOffset: [0, 0]
 interface Computed {
   result: AnalysisRow['result'];
   maskPng: Buffer;
+}
+
+/** [0,0]인 동은 빼서 저장한다. */
+function nonZero(offsets: Record<string, Pt>): Record<string, Pt> {
+  return Object.fromEntries(Object.entries(offsets).filter(([, [x, y]]) => x !== 0 || y !== 0));
 }
 
 const toDataUrl = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`;
@@ -106,9 +112,15 @@ export class AnalysesService {
     }
     // 다시 계산할 때와 같은 결과가 나오도록, 저장하는 JPEG를 풀어 그 픽셀로 계산한다.
     const image = await decodeJpeg(jpeg);
-    const state = DEFAULT_STATE;
+    // 영상의 건물 기울어짐 때문에 바닥 윤곽이 옥상에서 밀려 있으므로, 처음 윤곽 위치를 자동으로 맞춘다.
+    const autoOffsets = autoAlign(
+      image,
+      buildings.map((b) => ({ id: b.id, ringPx: ringPxOf(b, geo, DEFAULT_STATE) })),
+    );
+    const state: AdjustState = { ...DEFAULT_STATE, offsets: nonZero(autoOffsets) };
     const computed = await this.compute(image, geo, buildings, state);
-    const row = await this.repo.create({ address, buildings, geo, state, result: computed.result }, jpeg, computed.maskPng);
+    const result = { ...computed.result, autoOffsets: state.offsets };
+    const row = await this.repo.create({ address, buildings, geo, state, result }, jpeg, computed.maskPng);
     return this.view(row, computed.maskPng);
   }
 
@@ -116,8 +128,9 @@ export class AnalysesService {
     const row = await this.load(id);
     const image = await decodeJpeg(await this.stored(() => this.repo.getImage(row.imagePath)));
     const computed = await this.compute(image, row.geo, row.buildings, state);
-    await this.repo.update(id, state, computed.result, computed.maskPng);
-    return this.view({ ...row, state, result: computed.result }, computed.maskPng);
+    const result = { ...computed.result, autoOffsets: row.result.autoOffsets ?? {} };
+    await this.repo.update(id, state, result, computed.maskPng);
+    return this.view({ ...row, state, result }, computed.maskPng);
   }
 
   /** 저장된 결과와 마스크로 보여 준다. 영상을 풀거나 다시 계산하지 않는다. */
@@ -194,6 +207,7 @@ export class AnalysesService {
       buildings: row.buildings.map((b) => ({ ...b, ringPx: ringPxOf(b, row.geo, row.state) })),
       results: row.result.results,
       totals: row.result.totals,
+      autoOffsets: row.result.autoOffsets ?? {},
       notice: NOTICE,
       disclaimer: DISCLAIMER,
     };

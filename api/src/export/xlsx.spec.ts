@@ -22,6 +22,7 @@ function view(): AnalysisView {
         roofAreaM2: 90, moduleAreaM2: 0, arrayAreaM2: 0, ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: true },
     ],
     totals: { denominatorM2: 100, moduleAreaM2: 25, arrayAreaM2: 49, ratioModule: 0.25, ratioArray: 0.49 },
+    autoOffsets: {},
     notice: NOTICE,
     disclaimer: DISCLAIMER,
   };
