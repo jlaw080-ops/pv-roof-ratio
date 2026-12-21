@@ -6,7 +6,7 @@
 | --- | --- |
 | api 프로젝트 주소 | (배포 후 기입) |
 | web 프로젝트 주소 | (배포 후 기입) |
-| 함수 최대 실행 시간 | 60초 (`api/vercel.json`) |
+| 함수 최대 실행 시간 | Vercel 기본값(Fluid compute) — Settings → Functions에서 확인 |
 
 ## 동작 확인: 서울 송파구 올림픽로 393
 

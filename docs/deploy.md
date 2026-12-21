@@ -16,4 +16,4 @@
 7. Neon SQL Editor에서 `db/migrations/0001_analyses.sql` 내용을 한 번 실행.
 8. web 주소에서 '서울 송파구 올림픽로 393'으로 검색부터 엑셀까지 해 보고 `docs/validation.md`에 기록.
 
-함수 최대 실행 시간 60초는 `api/vercel.json`에 들어 있습니다.
+함수 최대 실행 시간은 Vercel 기본값을 씁니다(api 프로젝트 Settings → Functions에서 확인, 60초 이상이면 충분). NestJS 방식에서는 vercel.json의 functions 설정을 쓰면 빌드가 실패합니다.
