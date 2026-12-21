@@ -26,6 +26,11 @@ describe('RegistryClient', () => {
     await expect(new RegistryClient('k', fetchFn).recaps(J)).rejects.toBeInstanceOf(RegistryError);
   });
 
+  it('reports a non-success result code', async () => {
+    const fetchFn = (async () => new Response(JSON.stringify({ response: { header: { resultCode: '30', resultMsg: 'SERVICE KEY IS NOT REGISTERED' } } }))) as unknown as typeof fetch;
+    await expect(new RegistryClient('k', fetchFn).titles(J)).rejects.toThrow('30');
+  });
+
   it('is disabled without a key', () => {
     expect(new RegistryClient(undefined).enabled).toBe(false);
   });

@@ -82,6 +82,15 @@ export class RegistryClient {
             : `건축물대장 응답을 읽지 못했습니다 (HTTP ${res.status}).`,
         );
       }
+      const header = body?.response?.header ?? body?.header;
+      const code = str(header?.resultCode);
+      if (code !== '' && code !== '00' && code !== '000') {
+        throw new RegistryError(`건축물대장 오류: ${code} ${str(header?.resultMsg)}`.trim());
+      }
+      if (!body?.response) {
+        // 공공데이터포털 게이트웨이 오류는 다른 모양으로 온다. 키를 담지 않는 짧은 요약만 알린다.
+        throw new RegistryError(`건축물대장 응답 형식이 예상과 다릅니다: ${text.slice(0, 150)}`);
+      }
       const b = body?.response?.body;
       const raw = b?.items?.item;
       const items: Item[] = Array.isArray(raw) ? raw : raw ? [raw] : [];
