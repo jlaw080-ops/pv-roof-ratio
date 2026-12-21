@@ -17,3 +17,5 @@
 8. web 주소에서 '서울 송파구 올림픽로 393'으로 검색부터 엑셀까지 해 보고 `docs/validation.md`에 기록.
 
 함수 최대 실행 시간은 Vercel 기본값을 씁니다(api 프로젝트 Settings → Functions에서 확인, 60초 이상이면 충분). NestJS 방식에서는 vercel.json의 functions 설정을 쓰면 빌드가 실패합니다.
+
+**주의:** 화면은 반드시 `https://pv-roof-ratio-web.vercel.app`(WEB_ORIGIN과 같은 주소)으로 엽니다. Vercel 배포 화면의 Visit 버튼이 여는 긴 주소(`pv-roof-ratio-xxxx-...vercel.app`)에서는 "서버에 연결하지 못했습니다"가 나옵니다.
