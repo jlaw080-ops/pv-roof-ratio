@@ -120,3 +120,8 @@ export function removeSmallComponents(m: Uint8Array, w: number, h: number, minPx
   }
   return out;
 }
+
+/** 열기(깎은 뒤 다시 키우기): k×k 사각형이 들어가지 않는 가는 띠와 작은 돌기를 지운다. */
+export function open(m: Uint8Array, w: number, h: number, k: number): Uint8Array {
+  return dilate(erode(m, w, h, k), w, h, k);
+}

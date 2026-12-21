@@ -24,7 +24,7 @@ const dummyEnv = {
   WEB_ORIGIN: ORIGIN,
 };
 
-// 작업 5의 장면: 20×20 배경에 (5,5)~(9,9) 5×5 모듈(줄마다 밝기가 다른 줄무늬).
+// 작업 5의 장면: 20×20 배경에 (5,5)~(9,9) 5×5 모듈 두 줄(5~6열, 8~9열, 7열은 모듈 사이 틈; 줄마다 밝기가 다른 줄무늬). 모듈 20㎡, 틈을 메운 어레이 25㎡.
 function solid(w: number, h: number, [r, g, b]: [number, number, number]): RgbImage {
   const data = new Uint8Array(w * h * 3);
   for (let i = 0; i < w * h; i++) data.set([r, g, b], 3 * i);
@@ -32,7 +32,7 @@ function solid(w: number, h: number, [r, g, b]: [number, number, number]): RgbIm
 }
 function scene(): RgbImage {
   const img = solid(20, 20, [116, 114, 88]);
-  for (let y = 5; y <= 9; y++) for (let x = 5; x <= 9; x++) img.data.set(y % 2 ? [60, 85, 80] : [95, 120, 115], 3 * (y * 20 + x)); // 모듈 줄무늬(무늬 없는 면은 지워지므로)
+  for (let y = 5; y <= 9; y++) for (let x = 5; x <= 9; x++) if (x !== 7) img.data.set(y % 2 ? [60, 85, 80] : [95, 120, 115], 3 * (y * 20 + x)); // 모듈 줄무늬(무늬 없는 면은 지워지므로)
   return img;
 }
 
@@ -104,8 +104,8 @@ describe('AnalysesController', () => {
 
   it('creates, re-runs, reopens and lists an analysis', async () => {
     const res = await request(server).post('/api/analyses').send({ address: '테스트 주소', buildings: [bld('a', 100)] }).expect(201);
-    expect(res.body.totals.ratioModule).toBeCloseTo(0.25, 5);
-    expect(res.body.totals.ratioArray).toBeCloseTo(0.49, 5);
+    expect(res.body.totals.ratioModule).toBeCloseTo(0.2, 5);
+    expect(res.body.totals.ratioArray).toBeCloseTo(0.25, 5);
     expect(res.body.results[0]).toMatchObject({ denominatorSource: 'official', denominatorM2: 100, included: true, name: 'a동' });
     expect(res.body.maskPng.startsWith('data:image/png;base64,')).toBe(true);
     expect(res.body.notice).toContain('브이월드');
@@ -125,7 +125,7 @@ describe('AnalysesController', () => {
     const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
     const rerun = await request(server).post(`/api/analyses/${id}/run`).send(base).expect(200);
     expect(stitch.calls).toBe(1);
-    expect(rerun.body.totals.ratioArray).toBeCloseTo(0.49, 5);
+    expect(rerun.body.totals.ratioArray).toBeCloseTo(0.25, 5);
 
     // 동 제외
     const ex = await request(server).post(`/api/analyses/${id}/run`).send({ ...base, excludedIds: ['a'] }).expect(200);
@@ -176,8 +176,9 @@ describe('AnalysesController', () => {
     const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
     expect(info).toMatchObject({ width: 20, height: 20, channels: 4 });
     const px = (x: number, y: number) => Array.from(data.subarray(4 * (y * 20 + x), 4 * (y * 20 + x) + 4));
-    expect(px(7, 7)).toEqual([255, 0, 0, 200]); // 모듈
-    expect(px(4, 4)).toEqual([255, 0, 0, 90]); // 외곽(팽창 테두리)
+    expect(px(6, 7)).toEqual([255, 0, 0, 200]); // 모듈
+    expect(px(7, 7)).toEqual([255, 0, 0, 90]); // 외곽(모듈 사이 틈)
+    expect(px(4, 4)[3]).toBe(0); // 어레이 바깥으로 넓히지 않는다
     expect(px(0, 0)[3]).toBe(0); // 투명
   });
 

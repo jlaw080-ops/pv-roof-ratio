@@ -1,7 +1,7 @@
 import { rasterizePolygon } from '../geo/polygon.js';
 import type { Pt } from '../geo/tile-math.js';
 import { classifyModules, shadowMask, type PvParams, type RgbImage } from './classify.js';
-import { close, dilate, fillHoles, open2x2, removeSmallComponents } from './morphology.js';
+import { close, fillHoles, open, open2x2, removeSmallComponents } from './morphology.js';
 import { removeFlatRegions } from './texture.js';
 
 export interface AnalyzeItem { id: string; ringPx: Pt[]; denominatorM2: number }
@@ -11,6 +11,9 @@ export interface BuildingMetrics {
 }
 export interface Totals { denominatorM2: number; moduleAreaM2: number; arrayAreaM2: number; ratioModule: number | null; ratioArray: number | null }
 
+/** 어레이로 인정하는 최소 폭(m). */
+const ARRAY_MIN_WIDTH_M = 1.6;
+
 export function analyzeBuildings(
   img: RgbImage, items: AnalyzeItem[], mPerPx: number, p: PvParams,
 ): { metrics: BuildingMetrics[]; totals: Totals; moduleMask: Uint8Array; arrayMask: Uint8Array } {
@@ -18,8 +21,14 @@ export function analyzeBuildings(
   const raw = classifyModules(img, p);
   const minPx = Math.ceil(p.minBlobM2 / (mPerPx * mPerPx));
   // 색은 맞아도 무늬 없는 평평한 면(짙은 청회색 지붕 등)은 태양광이 아니므로 지운다.
-  const module = removeSmallComponents(removeFlatRegions(open2x2(raw, w, h), img), w, h, minPx);
-  const array = dilate(fillHoles(close(module, w, h, 5), w, h), w, h, 3);
+  const candidate = removeSmallComponents(removeFlatRegions(open2x2(raw, w, h), img), w, h, minPx);
+  // 어레이는 폭이 최소 1.6m쯤 된다. 그보다 가는 띠(난간·옆면 그림자 가장자리)와 어레이에서
+  // 삐져나온 돌기를 지운 뒤, 그 안의 모듈 픽셀만 남긴다.
+  const k = Math.max(3, 2 * Math.round(ARRAY_MIN_WIDTH_M / mPerPx / 2) + 1);
+  const arrayShape = open(fillHoles(close(candidate, w, h, 5), w, h), w, h, k);
+  const module = removeSmallComponents(candidate.map((v, i) => (v && arrayShape[i] ? 1 : 0)), w, h, minPx);
+  // 어레이 외곽: 모듈 사이 틈만 메운다(바깥으로 넓히지 않는다: 넓히면 옆 그림자까지 덮는다).
+  const array = fillHoles(close(module, w, h, 5), w, h);
   const shadow = shadowMask(img, p);
   const a2 = mPerPx * mPerPx;
 

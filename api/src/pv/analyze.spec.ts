@@ -12,7 +12,7 @@ function solid(w: number, h: number, [r, g, b]: [number, number, number]): RgbIm
 }
 function scene(): RgbImage {
   const img = solid(20, 20, [116, 114, 88]);
-  for (let y = 5; y <= 9; y++) for (let x = 5; x <= 9; x++) img.data.set(y % 2 ? [60, 85, 80] : [95, 120, 115], 3 * (y * 20 + x)); // 모듈 줄무늬(무늬 없는 면은 지워지므로)
+  for (let y = 5; y <= 9; y++) for (let x = 5; x <= 9; x++) if (x !== 7) img.data.set(y % 2 ? [60, 85, 80] : [95, 120, 115], 3 * (y * 20 + x)); // 모듈 줄무늬(무늬 없는 면은 지워지므로)
   return img;
 }
 function sum(a: Uint8Array): number {
@@ -26,9 +26,9 @@ describe('analyzeBuildings', () => {
 
   it('computes areas and ratios for one building', () => {
     const r = analyzeBuildings(scene(), [{ id: 'a', ringPx: sq, denominatorM2: 100 }], 1, M);
-    expect(r.metrics[0]).toMatchObject({ roofAreaM2: 100, moduleAreaM2: 25, arrayAreaM2: 49, ratioModule: 0.25, ratioArray: 0.49, shadowShare: 0, lowConfidence: false });
-    expect(r.totals).toMatchObject({ denominatorM2: 100, ratioModule: 0.25, ratioArray: 0.49 });
-    expect(sum(r.moduleMask)).toBe(25);
+    expect(r.metrics[0]).toMatchObject({ roofAreaM2: 100, moduleAreaM2: 20, arrayAreaM2: 25, ratioModule: 0.2, ratioArray: 0.25, shadowShare: 0, lowConfidence: false });
+    expect(r.totals).toMatchObject({ denominatorM2: 100, ratioModule: 0.2, ratioArray: 0.25 });
+    expect(sum(r.moduleMask)).toBe(20);
   });
 
   it('excludes a building outside the image from the totals', () => {
@@ -37,7 +37,7 @@ describe('analyzeBuildings', () => {
       { id: 'b', ringPx: translateRing(sq, 100, 0), denominatorM2: 100 },
     ], 1, M);
     expect(out.metrics[1]).toMatchObject({ ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: false });
-    expect(out.totals).toMatchObject({ denominatorM2: 100, ratioArray: 0.49 });
+    expect(out.totals).toMatchObject({ denominatorM2: 100, ratioArray: 0.25 });
   });
 
   it('gives null ratios when the denominator is 0', () => {
@@ -49,6 +49,20 @@ describe('analyzeBuildings', () => {
   it('flags low confidence on an all-shadow image', () => {
     const dark = analyzeBuildings(solid(20, 20, [28, 50, 48]), [{ id: 'a', ringPx: sq, denominatorM2: 100 }], 1, M);
     expect(dark.metrics[0]).toMatchObject({ moduleAreaM2: 0, shadowShare: 1, lowConfidence: true });
+  });
+
+  it('어레이에 붙은 가는 띠(옆 그림자 가장자리 등)는 지우고, 어레이 바깥으로 넓히지 않는다', () => {
+    // 0.2 m/px: 60×60 영상, 30×30 어레이(6m) + 오른쪽에 붙은 폭 4px(0.8m)·길이 20px 띠
+    const img = solid(60, 60, [116, 114, 88]);
+    const stripe = (x: number, y: number) => img.data.set(y % 2 ? [60, 85, 80] : [95, 120, 115], 3 * (y * 60 + x));
+    for (let y = 10; y < 40; y++) for (let x = 10; x < 40; x++) stripe(x, y);
+    for (let y = 20; y < 24; y++) for (let x = 40; x < 60; x++) stripe(x, y);
+    const ring: Pt[] = [[0, 0], [60, 0], [60, 60], [0, 60]];
+    const r = analyzeBuildings(img, [{ id: 'a', ringPx: ring, denominatorM2: 100 }], 0.2, M);
+    expect(r.moduleMask[22 * 60 + 50]).toBe(0); // 띠는 지워짐
+    expect(r.moduleMask[25 * 60 + 25]).toBe(1); // 어레이는 남음
+    expect(r.arrayMask[25 * 60 + 8]).toBe(0); // 어레이 바깥 2px은 덮지 않음
+    expect(r.metrics[0].arrayAreaM2).toBeCloseTo(30 * 30 * 0.04, 5);
   });
 
   it('drops blobs smaller than minBlobM2', () => {
