@@ -26,9 +26,11 @@ export interface BuildingMetrics {
   id: string; roofAreaM2: number; moduleAreaM2: number; arrayAreaM2: number;
   /** 어레이 외곽 면적 중 직접 그려 더한 부분. */
   manualAreaM2: number;
+  /** 지우기 영역 때문에 자동 판정 어레이에서 빠진 면적. */
+  erasedAreaM2: number;
   ratioModule: number | null; ratioArray: number | null; shadowShare: number | null; lowConfidence: boolean;
 }
-export interface Totals { denominatorM2: number; moduleAreaM2: number; arrayAreaM2: number; manualAreaM2: number; ratioModule: number | null; ratioArray: number | null }
+export interface Totals { denominatorM2: number; moduleAreaM2: number; arrayAreaM2: number; manualAreaM2: number; erasedAreaM2: number; ratioModule: number | null; ratioArray: number | null }
 
 export interface Building {
   id: string;
@@ -46,7 +48,11 @@ export interface AdjustState {
   /** 카카오 위성지도를 보고 직접 그린 어레이(경위도). 예전 기록은 없다. */
   manualArrays?: ManualArray[];
 }
-export interface ManualArray { ring: LonLat[] }
+export interface ManualArray {
+  ring: LonLat[];
+  /** 'erase'면 그 안의 자동 판정을 지우는 영역, 없거나 'add'면 어레이를 더하는 도형. */
+  kind?: 'add' | 'erase';
+}
 export interface BuildingResult extends BuildingMetrics {
   name: string; denominatorM2: number; denominatorSource: 'official' | 'footprint'; included: boolean;
 }

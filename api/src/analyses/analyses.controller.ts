@@ -68,7 +68,12 @@ function parseState(body: unknown): AdjustState {
     offsets: Object.fromEntries(Object.entries(s.offsets).map(([k, [x, y]]) => [k, [x, y]])),
     excludedIds: [...s.excludedIds],
     ...(s.manualArrays?.length
-      ? { manualArrays: s.manualArrays.map((m) => ({ ring: m.ring.map(([x, y]) => [x, y] as [number, number]) })) }
+      ? {
+        manualArrays: s.manualArrays.map((m) => ({
+          ring: m.ring.map(([x, y]) => [x, y] as [number, number]),
+          ...(m.kind === 'erase' ? { kind: 'erase' as const } : {}),
+        })),
+      }
       : {}),
   };
 }
@@ -82,6 +87,7 @@ function isManualArrays(v: unknown): boolean {
     v.length <= MAX_MANUAL_ARRAYS &&
     v.every((m) =>
       isObj(m) &&
+      (m.kind === undefined || m.kind === 'add' || m.kind === 'erase') &&
       Array.isArray(m.ring) &&
       m.ring.length >= 3 &&
       m.ring.length <= MAX_MANUAL_POINTS &&

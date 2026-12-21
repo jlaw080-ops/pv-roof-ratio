@@ -8,21 +8,25 @@ export interface AnalyzeItem {
   id: string; ringPx: Pt[]; denominatorM2: number;
   /** 사람이 직접 그린 어레이(영상 좌표, 이 동의 윤곽 이동을 반영한 자리). 옥상 안쪽만 센다. */
   manualPx?: Pt[][];
+  /** 사람이 그린 지우기 영역(같은 좌표). 그 안의 자동 판정 모듈·어레이를 뺀다. 더하기 도형이 우선한다. */
+  erasePx?: Pt[][];
 }
 export interface BuildingMetrics {
   id: string; roofAreaM2: number; moduleAreaM2: number; arrayAreaM2: number;
   /** 어레이 외곽 면적 중 직접 그린 도형으로 더해진 부분(자동 판정과 겹치는 곳은 빼고). */
   manualAreaM2: number;
+  /** 지우기 영역 때문에 자동 판정 어레이에서 빠진 면적. */
+  erasedAreaM2: number;
   ratioModule: number | null; ratioArray: number | null; shadowShare: number | null; lowConfidence: boolean;
 }
-export interface Totals { denominatorM2: number; moduleAreaM2: number; arrayAreaM2: number; manualAreaM2: number; ratioModule: number | null; ratioArray: number | null }
+export interface Totals { denominatorM2: number; moduleAreaM2: number; arrayAreaM2: number; manualAreaM2: number; erasedAreaM2: number; ratioModule: number | null; ratioArray: number | null }
 
 /** 어레이로 인정하는 최소 폭(m). */
 const ARRAY_MIN_WIDTH_M = 1.6;
 
 export function analyzeBuildings(
   img: RgbImage, items: AnalyzeItem[], mPerPx: number, p: PvParams,
-): { metrics: BuildingMetrics[]; totals: Totals; moduleMask: Uint8Array; arrayMask: Uint8Array; manualMask: Uint8Array; arrayOwner: Int32Array } {
+): { metrics: BuildingMetrics[]; totals: Totals; moduleMask: Uint8Array; arrayMask: Uint8Array; manualMask: Uint8Array; erasedMask: Uint8Array; arrayOwner: Int32Array } {
   const { width: w, height: h } = img;
   const raw = classifyModules(img, p);
   const minPx = Math.ceil(p.minBlobM2 / (mPerPx * mPerPx));
@@ -44,42 +48,46 @@ export function analyzeBuildings(
   const arrayOwner = new Int32Array(w * h);
   // 직접 그린 도형으로만 더해진 픽셀(자동 판정 어레이에 없는 곳).
   const manualMask = new Uint8Array(w * h);
-  const totals: Totals = { denominatorM2: 0, moduleAreaM2: 0, arrayAreaM2: 0, manualAreaM2: 0, ratioModule: null, ratioArray: null };
+  // 지우기 영역 때문에 빠진 자동 판정 어레이 픽셀.
+  const erasedMask = new Uint8Array(w * h);
+  const totals: Totals = { denominatorM2: 0, moduleAreaM2: 0, arrayAreaM2: 0, manualAreaM2: 0, erasedAreaM2: 0, ratioModule: null, ratioArray: null };
 
   const metrics = items.map((it, idx): BuildingMetrics => {
     const roof = rasterizePolygon(it.ringPx, w, h);
-    let manual: Uint8Array | null = null;
-    for (const ring of it.manualPx ?? []) {
-      const r = rasterizePolygon(ring, w, h);
-      manual ??= new Uint8Array(w * h);
-      for (let i = 0; i < r.length; i++) if (r[i]) manual[i] = 1;
-    }
-    let roofPx = 0, modPx = 0, arrPx = 0, manPx = 0, shPx = 0;
+    const manual = unionOf(it.manualPx, w, h);
+    const erase = unionOf(it.erasePx, w, h);
+    let roofPx = 0, modPx = 0, arrPx = 0, manPx = 0, erPx = 0, shPx = 0;
     for (let i = 0; i < roof.length; i++) {
       if (!roof[i]) continue;
       roofPx++;
       if (shadow[i]) shPx++;
-      if (module[i]) modPx++;
-      if (array[i]) arrPx++;
+      const erased = erase?.[i] === 1;
+      if (module[i] && !erased) modPx++;
+      if (array[i] && erased) erPx++;
+      if (array[i] && !erased) arrPx++;
       else if (manual?.[i]) { arrPx++; manPx++; }
     }
     const moduleAreaM2 = modPx * a2;
     const arrayAreaM2 = arrPx * a2;
     const manualAreaM2 = manPx * a2;
-    const base = { id: it.id, roofAreaM2: roofPx * a2, moduleAreaM2, arrayAreaM2, manualAreaM2 };
+    const erasedAreaM2 = erPx * a2;
+    const base = { id: it.id, roofAreaM2: roofPx * a2, moduleAreaM2, arrayAreaM2, manualAreaM2, erasedAreaM2 };
     if (roofPx === 0 || it.denominatorM2 <= 0) {
       return { ...base, ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: false };
     }
     for (let i = 0; i < roof.length; i++) {
       if (!roof[i]) continue;
-      if (module[i]) moduleMask[i] = 1;
-      if (array[i]) { arrayMask[i] = 1; arrayOwner[i] = idx + 1; }
+      const erased = erase?.[i] === 1;
+      if (module[i] && !erased) moduleMask[i] = 1;
+      if (array[i] && !erased) { arrayMask[i] = 1; arrayOwner[i] = idx + 1; }
       else if (manual?.[i]) manualMask[i] = 1;
+      else if (array[i] && erased) erasedMask[i] = 1;
     }
     totals.denominatorM2 += it.denominatorM2;
     totals.moduleAreaM2 += moduleAreaM2;
     totals.arrayAreaM2 += arrayAreaM2;
     totals.manualAreaM2 += manualAreaM2;
+    totals.erasedAreaM2 += erasedAreaM2;
     const shadowShare = shPx / roofPx;
     return {
       ...base,
@@ -94,5 +102,16 @@ export function analyzeBuildings(
     totals.ratioModule = totals.moduleAreaM2 / totals.denominatorM2;
     totals.ratioArray = totals.arrayAreaM2 / totals.denominatorM2;
   }
-  return { metrics, totals, moduleMask, arrayMask, manualMask, arrayOwner };
+  return { metrics, totals, moduleMask, arrayMask, manualMask, erasedMask, arrayOwner };
+}
+
+/** 여러 다각형을 합친 픽셀 마스크. 다각형이 없으면 null(큰 배열을 만들지 않는다). */
+function unionOf(rings: Pt[][] | undefined, w: number, h: number): Uint8Array | null {
+  if (!rings?.length) return null;
+  const out = new Uint8Array(w * h);
+  for (const ring of rings) {
+    const r = rasterizePolygon(ring, w, h);
+    for (let i = 0; i < r.length; i++) if (r[i]) out[i] = 1;
+  }
+  return out;
 }

@@ -1,10 +1,10 @@
 import ExcelJS from 'exceljs';
 import type { AnalysisView } from '../types.js';
 
-export const BUILDING_COLUMNS = ['동', '포함', '건축면적(㎡)', '분모 기준', '옥상 영상면적(㎡)', '모듈 픽셀 면적(㎡)', '모듈 픽셀 비율', '어레이 외곽 면적(㎡)', '그중 직접 그린 면적(㎡)', '어레이 외곽 비율', '그림자 비율', '신뢰도'] as const;
+export const BUILDING_COLUMNS = ['동', '포함', '건축면적(㎡)', '분모 기준', '옥상 영상면적(㎡)', '모듈 픽셀 면적(㎡)', '모듈 픽셀 비율', '어레이 외곽 면적(㎡)', '그중 직접 그린 면적(㎡)', '지워서 뺀 면적(㎡)', '어레이 외곽 비율', '그림자 비율', '신뢰도'] as const;
 
 const AREA_FMT = '#,##0.0';
-const MANUAL_SOURCE = '카카오 위성지도를 보고 사람이 직접 그림(영상 판정 아님, 내부 검토용)';
+const MANUAL_SOURCE = '카카오 위성지도를 보고 사람이 직접 그리거나 지움(영상 판정 아님, 내부 검토용)';
 const PCT_FMT = '0.0%';
 
 function seoulDate(iso: string): string {
@@ -35,7 +35,8 @@ export async function buildWorkbook(v: AnalysisView): Promise<Buffer> {
   add('어레이 외곽 면적 합(㎡)', t.arrayAreaM2, AREA_FMT);
   add('그중 직접 그린 어레이 면적(㎡)', t.manualAreaM2, AREA_FMT);
   add('어레이 외곽 비율(대표값)', t.ratioArray, PCT_FMT);
-  if (t.manualAreaM2 > 0) add('직접 그린 어레이 출처', MANUAL_SOURCE);
+  add('지우기 영역으로 뺀 자동 판정 어레이 면적(㎡)', t.erasedAreaM2, AREA_FMT);
+  if (t.manualAreaM2 > 0 || t.erasedAreaM2 > 0) add('직접 그리기·지우기 출처', MANUAL_SOURCE);
   add('청색−적색 기준', p.blueMinusRed);
   add('녹색−적색 기준', p.greenMinusRed);
   add('밝기 하한', p.brightnessMin);
@@ -60,12 +61,13 @@ export async function buildWorkbook(v: AnalysisView): Promise<Buffer> {
       r.ratioModule,
       r.arrayAreaM2,
       r.manualAreaM2,
+      r.erasedAreaM2,
       r.ratioArray,
       r.shadowShare,
       r.lowConfidence ? '낮음' : '보통',
     ]);
-    for (const c of [3, 5, 6, 8, 9]) row.getCell(c).numFmt = AREA_FMT;
-    for (const c of [7, 10, 11]) row.getCell(c).numFmt = PCT_FMT;
+    for (const c of [3, 5, 6, 8, 9, 10]) row.getCell(c).numFmt = AREA_FMT;
+    for (const c of [7, 11, 12]) row.getCell(c).numFmt = PCT_FMT;
   }
 
   return Buffer.from(await wb.xlsx.writeBuffer());

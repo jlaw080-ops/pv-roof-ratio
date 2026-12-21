@@ -38,6 +38,7 @@ const LIMITATIONS = [
 
 const SOURCE_LINE = '영상·건물 정보: 브이월드(국토교통부)';
 const MANUAL_SOURCE = '카카오 위성지도를 보고 사람이 직접 그림(영상 판정 아님, 내부 검토용)';
+const ERASE_SOURCE = '카카오 위성지도를 보고 사람이 태양광이 아니라고 판단해 자동 판정에서 뺌(내부 검토용)';
 
 export default function ReportView({ id }: { id: string }) {
   const [view, setView] = useState<AnalysisView | null>(null);
@@ -86,6 +87,9 @@ function Report({ view }: { view: AnalysisView }) {
               <tr><th>어레이 외곽 기준</th><td><strong>{pct(t.ratioArray)}</strong> ({m2(t.arrayAreaM2)})</td></tr>
               {(t.manualAreaM2 ?? 0) > 0 && (
                 <tr><th>그중 직접 그린 면적</th><td>{m2(t.manualAreaM2)} — {MANUAL_SOURCE}</td></tr>
+              )}
+              {(t.erasedAreaM2 ?? 0) > 0 && (
+                <tr><th>오인식으로 지운 면적</th><td>{m2(t.erasedAreaM2)} — {ERASE_SOURCE}</td></tr>
               )}
               <tr><th>모듈 픽셀 기준(하한)</th><td>{pct(t.ratioModule)} ({m2(t.moduleAreaM2)})</td></tr>
               <tr><th>분모 합</th><td>{m2(t.denominatorM2)}</td></tr>

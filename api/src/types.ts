@@ -20,7 +20,11 @@ export interface AdjustState {
   /** 카카오 위성지도를 보고 사람이 직접 그린 어레이(경위도, 바닥 윤곽 기준 자리). 예전 기록은 없다. */
   manualArrays?: ManualArray[];
 }
-export interface ManualArray { ring: LonLat[] }
+export interface ManualArray {
+  ring: LonLat[];
+  /** 'erase'면 그 안의 자동 판정을 지우는 영역, 없거나 'add'면 어레이를 더하는 도형. */
+  kind?: 'add' | 'erase';
+}
 export interface BuildingResult extends BuildingMetrics {
   name: string; denominatorM2: number; denominatorSource: 'official' | 'footprint'; included: boolean;
 }

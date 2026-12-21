@@ -273,6 +273,28 @@ describe('AnalysesController', () => {
     expect(ex.body.totals.manualAreaM2).toBe(0);
   });
 
+  it('지우기 영역 안의 자동 판정은 모듈·어레이 모두 빼고, 더하기 도형이 겹치면 더하기가 우선한다', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: '테스트 주소', buildings: [bld('a', 100)] }).expect(201);
+    const ll = (pts: Pt[]) => pts.map(([x, y]) => globalPxToLonLat([X0 + x, Y0 + y], ZOOM));
+    const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+    // 4~6열 × 4~10행: 모듈 5~6열(10칸)과 어레이 5~6열(10칸)이 빠진다.
+    const box = ll([[4, 4], [7, 4], [7, 11], [4, 11]]);
+    const erased = await request(server).post(`/api/analyses/${res.body.id}/run`)
+      .send({ ...base, manualArrays: [{ ring: box, kind: 'erase' }] }).expect(200);
+    expect(erased.body.results[0].moduleAreaM2).toBeCloseTo(10, 5);
+    expect(erased.body.results[0].arrayAreaM2).toBeCloseTo(15, 5);
+    expect(erased.body.results[0].erasedAreaM2).toBeCloseTo(10, 5);
+    expect(erased.body.totals.erasedAreaM2).toBeCloseTo(10, 5);
+    expect(erased.body.state.manualArrays).toEqual([{ ring: box, kind: 'erase' }]);
+    // 같은 자리에 더하기 도형도 있으면 그 21칸은 어레이로 센다.
+    const both = await request(server).post(`/api/analyses/${res.body.id}/run`)
+      .send({ ...base, manualArrays: [{ ring: box, kind: 'erase' }, { ring: box }] }).expect(200);
+    expect(both.body.results[0].arrayAreaM2).toBeCloseTo(36, 5);
+    expect(both.body.results[0].manualAreaM2).toBeCloseTo(21, 5);
+    await request(server).post(`/api/analyses/${res.body.id}/run`)
+      .send({ ...base, manualArrays: [{ ring: box, kind: 'cut' }] }).expect(400);
+  });
+
   it('malformed JSON still answers with only { message }', async () => {
     const res = await request(server)
       .post('/api/analyses')

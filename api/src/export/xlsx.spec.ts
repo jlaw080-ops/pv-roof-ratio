@@ -17,11 +17,11 @@ function view(): AnalysisView {
     buildings: [],
     results: [
       { id: 'a', name: '101동', denominatorM2: 100, denominatorSource: 'official', included: true,
-        roofAreaM2: 110.5, moduleAreaM2: 25, manualAreaM2: 0, arrayAreaM2: 49, ratioModule: 0.25, ratioArray: 0.49, shadowShare: 0.1, lowConfidence: false },
+        roofAreaM2: 110.5, moduleAreaM2: 25, manualAreaM2: 0, erasedAreaM2: 0, arrayAreaM2: 49, ratioModule: 0.25, ratioArray: 0.49, shadowShare: 0.1, lowConfidence: false },
       { id: 'b', name: '102동', denominatorM2: 80, denominatorSource: 'footprint', included: false,
-        roofAreaM2: 90, moduleAreaM2: 0, manualAreaM2: 0, arrayAreaM2: 0, ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: true },
+        roofAreaM2: 90, moduleAreaM2: 0, manualAreaM2: 0, erasedAreaM2: 0, arrayAreaM2: 0, ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: true },
     ],
-    totals: { denominatorM2: 100, moduleAreaM2: 25, manualAreaM2: 0, arrayAreaM2: 49, ratioModule: 0.25, ratioArray: 0.49 },
+    totals: { denominatorM2: 100, moduleAreaM2: 25, manualAreaM2: 0, erasedAreaM2: 0, arrayAreaM2: 49, ratioModule: 0.25, ratioArray: 0.49 },
     autoOffsets: {},
     imageCheck: { notVisibleIds: [], uncertainIds: [] },
     pvOutlines: {},
@@ -51,17 +51,18 @@ describe('buildWorkbook', () => {
     expect(ws.getCell('C2').value).toBe(100);
     expect(ws.getCell('C2').numFmt).toBe('#,##0.0');
     expect(ws.getCell('I2').value).toBe(0);
-    expect(ws.getCell('J2').value).toBeCloseTo(0.49, 5);
-    expect(ws.getCell('K2').numFmt).toBe('0.0%');
-    expect(ws.getCell('L2').value).toBe('보통');
+    expect(ws.getCell('J2').value).toBe(0);
+    expect(ws.getCell('K2').value).toBeCloseTo(0.49, 5);
+    expect(ws.getCell('L2').numFmt).toBe('0.0%');
+    expect(ws.getCell('M2').value).toBe('보통');
     // 제외 + 값 없음
     expect(ws.getCell('A3').value).toBe('102동');
     expect(ws.getCell('B3').value).toBe('아니오');
     expect(ws.getCell('D3').value).toBe('윤곽 도형');
     expect(ws.getCell('G3').value).toBeNull();
-    expect(ws.getCell('J3').value).toBeNull();
     expect(ws.getCell('K3').value).toBeNull();
-    expect(ws.getCell('L3').value).toBe('낮음');
+    expect(ws.getCell('L3').value).toBeNull();
+    expect(ws.getCell('M3').value).toBe('낮음');
   });
 
   it('writes the 요약 sheet as label/value rows', async () => {
@@ -95,7 +96,7 @@ describe('buildWorkbook', () => {
 
   it('leaves null total ratios empty', async () => {
     const v = view();
-    v.totals = { denominatorM2: 0, moduleAreaM2: 0, manualAreaM2: 0, arrayAreaM2: 0, ratioModule: null, ratioArray: null };
+    v.totals = { denominatorM2: 0, moduleAreaM2: 0, manualAreaM2: 0, erasedAreaM2: 0, arrayAreaM2: 0, ratioModule: null, ratioArray: null };
     const ws = (await load(v)).getWorksheet('요약')!;
     let val: ExcelJS.CellValue = 'x';
     ws.eachRow((r) => { if (r.getCell(1).value === '어레이 외곽 비율(대표값)') val = r.getCell(2).value; });

@@ -91,6 +91,11 @@ describe('직접 그린 어레이', () => {
     const c = removeManualArray(removeManualArray(b, 0), 0);
     expect(c.manualArrays).toBeUndefined();
   });
+  it('지우기 영역은 kind를 남긴다', () => {
+    const a = addManualArray(addManualArray(initialState(), tri, 'erase'), tri);
+    expect(a.manualArrays).toEqual([{ ring: tri, kind: 'erase' }, { ring: tri }]);
+    expect(setSensitivity(a, 1).manualArrays?.[0]?.kind).toBe('erase');
+  });
   it('꼭짓점이 3개 미만이면 더하지 않는다', () => {
     expect(addManualArray(initialState(), tri.slice(0, 2)).manualArrays).toBeUndefined();
   });

@@ -14,10 +14,10 @@ export interface AnalysisRow {
   buildings: Building[];
   geo: GeoImage;
   state: AdjustState;
-  // 예전 기록에는 manualAreaM2가 없다(읽을 때 0으로 채운다).
+  // 예전 기록에는 manualAreaM2·erasedAreaM2가 없다(읽을 때 0으로 채운다).
   result: Pick<AnalysisView, 'params'> & {
-    results: Array<Omit<BuildingResult, 'manualAreaM2'> & { manualAreaM2?: number }>;
-    totals: Omit<Totals, 'manualAreaM2'> & { manualAreaM2?: number };
+    results: Array<Omit<BuildingResult, 'manualAreaM2' | 'erasedAreaM2'> & { manualAreaM2?: number; erasedAreaM2?: number }>;
+    totals: Omit<Totals, 'manualAreaM2' | 'erasedAreaM2'> & { manualAreaM2?: number; erasedAreaM2?: number };
     autoOffsets?: Record<string, Pt>;
     imageCheck?: ImageCheck;
     pvOutlines?: Record<string, LonLat[][]>;
