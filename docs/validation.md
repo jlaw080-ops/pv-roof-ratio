@@ -4,8 +4,8 @@
 
 | 항목 | 값 |
 | --- | --- |
-| api 프로젝트 주소 | (배포 후 기입) |
-| web 프로젝트 주소 | (배포 후 기입) |
+| api 프로젝트 주소 | https://pv-roof-ratio-api.vercel.app (서울 icn1) |
+| web 프로젝트 주소 | https://pv-roof-ratio-web.vercel.app |
 | 함수 최대 실행 시간 | Vercel 기본값(Fluid compute) — Settings → Functions에서 확인 |
 
 ## 동작 확인: 서울 송파구 올림픽로 393
