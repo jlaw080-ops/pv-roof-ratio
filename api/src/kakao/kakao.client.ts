@@ -52,7 +52,7 @@ export class KakaoClient {
       { headers: { Authorization: `KakaoAK ${this.restKey}` } },
     );
     if (!res.ok) {
-      throw new Error(`Kakao address search failed: HTTP ${res.status}`);
+      throw new Error(`Kakao address search failed: HTTP ${res.status} ${(await res.text().catch(() => '')).slice(0, 120)}`);
     }
     const body = (await res.json()) as KakaoAddressResponse;
     const doc = body.documents?.[0];

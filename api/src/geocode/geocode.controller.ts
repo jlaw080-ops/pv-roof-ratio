@@ -20,7 +20,9 @@ export class GeocodeController {
     let hit: GeocodeHit | null;
     try {
       hit = await this.kakao.geocode(text);
-    } catch {
+    } catch (e) {
+      // 키는 메시지에 들어가지 않는다(HTTP 상태만).
+      console.warn('kakao geocode failed:', e instanceof Error ? e.message : e);
       throw new BadGatewayException(
         '주소 검색 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',
       );
