@@ -22,6 +22,7 @@ declare namespace kakao.maps {
     setBounds(bounds: LatLngBounds): void;
     setMapTypeId(id: number): void;
     relayout(): void;
+    setCursor(style: string): void;
   }
 
   interface PolygonOptions {
@@ -35,6 +36,20 @@ declare namespace kakao.maps {
     fillOpacity?: number;
     zIndex?: number;
   }
+  interface PolylineOptions {
+    map?: Map | null;
+    path?: LatLng[];
+    strokeWeight?: number;
+    strokeColor?: string;
+    strokeOpacity?: number;
+    strokeStyle?: string;
+    zIndex?: number;
+  }
+  class Polyline {
+    constructor(options: PolylineOptions);
+    setMap(map: Map | null): void;
+  }
+  interface MouseEvent { latLng: LatLng }
   class Polygon {
     constructor(options: PolygonOptions);
     setMap(map: Map | null): void;

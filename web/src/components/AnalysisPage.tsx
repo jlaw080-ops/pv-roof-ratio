@@ -236,7 +236,7 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
         <p className="notice-box">{view.notice}</p>
         <KakaoReference
           view={view}
-          manual={{ arrays: state.manualArrays ?? [], onAdd: onAddManual, onRemove: onRemoveManual }}
+          manual={{ arrays: state.manualArrays ?? [], onAdd: onAddManual, onRemove: onRemoveManual, recalculating: inFlight > 0 }}
         />
       </div>
       <aside className="analysis__side">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { m2 } from '../format';
 import { flattenOutlines, imageCenterLonLat, ringBounds } from '../geoRef';
 import { loadKakao } from '../kakao';
 import type { AnalysisView, LonLat, ManualArray } from '../types';
@@ -8,12 +9,12 @@ const NOTE = '참고용 화면입니다. 분석에는 브이월드 영상만 사
 const PV_NOTE = '빨간 테두리는 브이월드 영상에서 판정한 태양광 어레이를 바닥 윤곽 자리로 옮겨 그린 것입니다. 카카오 사진과 비교해 빠지거나 잘못 잡힌 곳을 눈으로 확인하는 데만 쓰세요.';
 const PV_OLD = '이 기록에는 태양광 테두리가 저장되어 있지 않습니다. 민감도나 윤곽을 한 번 조정하면 다시 계산되어 표시됩니다.';
 const LOAD_FAIL = '카카오 지도를 불러오지 못했습니다.';
-const DRAW_HELP = '지도를 클릭해 어레이 꼭짓점을 찍고, 마지막 점에서 오른쪽 클릭(또는 처음 점 클릭)으로 닫습니다. 확대해서 그리면 더 정확합니다. 파란 도형을 클릭하면 지울 수 있습니다.';
-const MANUAL_NOTE = '파란 도형은 카카오 위성지도를 보고 직접 그린 어레이입니다. 그 동의 어레이 외곽 면적에 더해지고(자동 판정과 겹친 곳은 한 번만), 모듈 픽셀 기준에는 더하지 않습니다. 보고서에 출처를 따로 표시합니다.';
+const DRAW_HELP = '어레이 모서리를 차례로 클릭해 점을 찍은 뒤 [도형 완성](또는 오른쪽 클릭)을 누르세요. 완성해도 그리기는 계속되므로 다음 어레이를 이어서 그릴 수 있습니다. 다 그렸으면 [그리기 끝]을 누르세요. 확대해서 그리면 더 정확합니다.';
+const MANUAL_NOTE = '파란 도형은 카카오 위성지도를 보고 직접 그린 어레이입니다. 그 동의 어레이 외곽 면적에 더해지고(자동 판정과 겹친 곳은 한 번만, 옥상 윤곽 밖은 빼고), 모듈 픽셀 기준에는 더하지 않습니다. 그리기를 끝낸 상태에서 파란 도형을 클릭하면 지울 수 있습니다.';
 const CONFIRM_REMOVE = '이 직접 그린 어레이를 지울까요?';
 
 // 카카오 영상은 화면에 보여 주기만 한다. 캔버스로 옮기거나 읽거나 분석하지 않는다.
-// 그 위에는 우리 데이터(건물 윤곽, 브이월드 영상으로 판정한 태양광 테두리)만 얹는다.
+// 그 위에는 우리 데이터(건물 윤곽, 브이월드 영상으로 판정한 태양광 테두리, 직접 그린 도형)만 얹는다.
 const RING_STYLE: kakao.maps.PolygonOptions = {
   strokeWeight: 1.5, strokeColor: '#ffd400', strokeOpacity: 1, fillOpacity: 0,
 };
@@ -26,14 +27,19 @@ const MANUAL_STYLE: kakao.maps.PolygonOptions = {
 const MANUAL_OUTSIDE_STYLE: kakao.maps.PolygonOptions = {
   ...MANUAL_STYLE, strokeStyle: 'dash', strokeColor: '#7a8aa0', fillColor: '#7a8aa0',
 };
+const DRAFT_LINE: kakao.maps.PolylineOptions = { strokeWeight: 2, strokeColor: '#00e5ff', strokeOpacity: 1, zIndex: 5 };
+const DRAFT_FILL: kakao.maps.PolygonOptions = {
+  strokeWeight: 0, strokeOpacity: 0, fillColor: '#00e5ff', fillOpacity: 0.25, zIndex: 4,
+};
 
-type RefView = Pick<AnalysisView, 'geo' | 'buildings' | 'pvOutlines' | 'totals' | 'manualAssignedIds'>;
+type RefView = Pick<AnalysisView, 'geo' | 'buildings' | 'pvOutlines' | 'totals' | 'results' | 'manualAssignedIds'>;
 
-/** 직접 그리기를 쓰지 않는 화면(보고서 등)에서는 manual을 넘기지 않는다. */
+/** 직접 그리기를 쓰지 않는 화면에서는 manual을 넘기지 않는다. */
 interface ManualProps {
   arrays: ManualArray[];
   onAdd: (ring: LonLat[]) => void;
   onRemove: (index: number) => void;
+  recalculating: boolean;
 }
 
 export default function KakaoReference({ view, manual }: { view: RefView; manual?: ManualProps }) {
@@ -51,32 +57,61 @@ export default function KakaoReference({ view, manual }: { view: RefView; manual
   );
 }
 
-/** 패널을 열 때만 만들어지고, 닫거나 페이지를 떠나면 지도와 윤곽을 정리한다. */
+const toLonLat = (p: kakao.maps.LatLng): LonLat => [p.getLng(), p.getLat()];
+
+/** 패널을 열 때만 만들어지고, 닫거나 페이지를 떠나면 지도와 도형을 정리한다. */
 function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualProps }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<kakao.maps.Map | null>(null);
-  const managerRef = useRef<kakao.maps.drawing.DrawingManager | null>(null);
-  const [drawing, setDrawing] = useState(false);
-  // 지도 이벤트 처리기 안에서도 최신 함수를 부르도록 ref에 둔다.
-  const manualRef = useRef(manual);
-  useEffect(() => {
-    manualRef.current = manual;
-  });
-  const manualArrays = manual?.arrays ?? [];
-  const assigned = view.manualAssignedIds ?? [];
-  const manualKey = JSON.stringify([manualArrays, assigned]);
-  const outsideCount = manualArrays.filter((_, i) => assigned[i] === null).length;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [showPv, setShowPv] = useState(true);
+  const [drawing, setDrawing] = useState(false);
+  const [draft, setDraft] = useState<LonLat[]>([]);
+
+  // 지도 이벤트 처리기 안에서도 최신 값을 쓰도록 ref에 둔다.
+  const drawingRef = useRef(drawing);
+  const draftRef = useRef(draft);
+  const manualRef = useRef(manual);
+  const viewRef = useRef(view);
+  useEffect(() => {
+    drawingRef.current = drawing;
+    draftRef.current = draft;
+    manualRef.current = manual;
+    viewRef.current = view;
+  });
+
   // 재계산 응답마다 view 객체가 바뀌므로, 위치와 윤곽이 실제로 달라질 때만 지도를 다시 만든다.
   const key = JSON.stringify([view.geo, view.buildings.map((b) => b.ring)]);
   const pvRings = flattenOutlines(view.pvOutlines);
   // 태양광 테두리는 민감도·윤곽 조정마다 바뀐다. 지도는 그대로 두고 테두리만 다시 그린다.
   const pvKey = showPv ? JSON.stringify(pvRings) : '';
-  const viewRef = useRef(view);
+  const manualArrays = manual?.arrays ?? [];
+  const assigned = view.manualAssignedIds ?? [];
+  const manualKey = JSON.stringify([manualArrays, assigned]);
+  const outsideCount = manualArrays.filter((_, i) => assigned[i] === null).length;
+
+  /** 그리는 중이면 클릭한 자리를 꼭짓점으로 더한다. 처리했으면 true. */
+  function addPoint(p: kakao.maps.LatLng): boolean {
+    if (!drawingRef.current) return false;
+    const pt = toLonLat(p);
+    // 도형과 지도가 같은 클릭을 둘 다 받는 경우를 대비해, 바로 앞 점과 같은 자리는 다시 넣지 않는다.
+    setDraft((d) => {
+      const last = d[d.length - 1];
+      return last && last[0] === pt[0] && last[1] === pt[1] ? d : [...d, pt];
+    });
+    return true;
+  }
+  function finishDraft() {
+    const d = draftRef.current;
+    if (d.length < 3) return;
+    manualRef.current?.onAdd(d);
+    setDraft([]);
+  }
+  // 지도 이벤트에 한 번 등록하므로 최신 함수를 ref로 부른다.
+  const handlersRef = useRef({ addPoint, finishDraft });
   useEffect(() => {
-    viewRef.current = view;
+    handlersRef.current = { addPoint, finishDraft };
   });
 
   useEffect(() => {
@@ -101,26 +136,16 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
         }
         // 영상 좌표 이동(ringPx)은 카카오 지도와 무관하므로 원래 경위도 윤곽을 그린다.
         for (const bld of buildings) {
-          overlays.push(new k.maps.Polygon({
+          const poly = new k.maps.Polygon({
             map,
             path: bld.ring.map(([x, y]) => new k.maps.LatLng(y, x)),
             ...RING_STYLE,
-          }));
+          });
+          k.maps.event.addListener(poly, 'click', (e) => { handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng); });
+          overlays.push(poly);
         }
-        // 직접 그리기 도구. 그린 도형은 바로 지우고, 상태에 더한 뒤 파란 도형으로 다시 그린다.
-        const manager = new k.maps.drawing.DrawingManager({
-          map,
-          drawingMode: [k.maps.drawing.OverlayType.POLYGON],
-          guideTooltip: ['draw', 'drag'],
-          polygonOptions: { ...MANUAL_STYLE },
-        });
-        manager.addListener('drawend', (e) => {
-          const ring: LonLat[] = e.target.getPath().map((p) => [p.getLng(), p.getLat()]);
-          manager.remove(e.target);
-          setDrawing(false);
-          if (ring.length >= 3) manualRef.current?.onAdd(ring);
-        });
-        managerRef.current = manager;
+        k.maps.event.addListener(map, 'click', (e) => { handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng); });
+        k.maps.event.addListener(map, 'rightclick', () => { if (drawingRef.current) handlersRef.current.finishDraft(); });
         mapRef.current = map;
         setReady(true);
       })
@@ -131,14 +156,36 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
       cancelled = true;
       for (const p of overlays) p.setMap(null);
       overlays.length = 0;
-      managerRef.current?.cancel();
-      managerRef.current = null;
       mapRef.current = null;
       setReady(false);
       setDrawing(false);
+      setDraft([]);
     };
   }, [key]);
 
+  // 판정한 태양광 테두리(빨강).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !pvKey) return;
+    const rings = flattenOutlines(viewRef.current.pvOutlines);
+    let cancelled = false;
+    const overlays: kakao.maps.Polygon[] = [];
+    loadKakao().then((k) => {
+      if (cancelled) return;
+      for (const ring of rings) {
+        const poly = new k.maps.Polygon({ map, path: ring.map(([x, y]) => new k.maps.LatLng(y, x)), ...PV_STYLE });
+        k.maps.event.addListener(poly, 'click', (e) => { handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng); });
+        overlays.push(poly);
+      }
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      for (const p of overlays) p.setMap(null);
+      overlays.length = 0;
+    };
+  }, [ready, pvKey]);
+
+  // 직접 그린 어레이(파랑, 어느 동에도 안 들면 회색 점선).
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
@@ -153,7 +200,9 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
           path: m.ring.map(([x, y]) => new k.maps.LatLng(y, x)),
           ...(ids[i] === null ? MANUAL_OUTSIDE_STYLE : MANUAL_STYLE),
         });
-        k.maps.event.addListener(poly, 'click', () => {
+        k.maps.event.addListener(poly, 'click', (e) => {
+          // 그리는 중에는 꼭짓점을 찍고, 아닐 때만 지우기를 묻는다.
+          if (handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng)) return;
           if (window.confirm(CONFIRM_REMOVE)) manualRef.current?.onRemove(i);
         });
         overlays.push(poly);
@@ -166,43 +215,46 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
     };
   }, [ready, manualKey]);
 
-  function toggleDrawing() {
-    const m = managerRef.current;
-    if (!m) return;
-    if (drawing) {
-      m.cancel();
-      setDrawing(false);
-    } else {
-      m.select(kakao.maps.drawing.OverlayType.POLYGON);
-      setDrawing(true);
-    }
-  }
-
+  // 그리는 중인 도형(하늘색).
+  const draftKey = JSON.stringify(draft);
   useEffect(() => {
     const map = mapRef.current;
-    if (!ready || !map || !pvKey) return;
-    const rings = flattenOutlines(viewRef.current.pvOutlines);
+    if (!ready || !map) return;
+    const pts = JSON.parse(draftKey) as LonLat[];
+    if (pts.length === 0) return;
     let cancelled = false;
-    const overlays: kakao.maps.Polygon[] = [];
+    const overlays: Array<kakao.maps.Polygon | kakao.maps.Polyline> = [];
     loadKakao().then((k) => {
       if (cancelled) return;
-      for (const ring of rings) {
-        overlays.push(new k.maps.Polygon({
-          map,
-          path: ring.map(([x, y]) => new k.maps.LatLng(y, x)),
-          ...PV_STYLE,
-        }));
-      }
+      const path = pts.map(([x, y]) => new k.maps.LatLng(y, x));
+      if (pts.length >= 3) overlays.push(new k.maps.Polygon({ map, path, ...DRAFT_FILL }));
+      overlays.push(new k.maps.Polyline({ map, path: pts.length >= 3 ? [...path, path[0]] : path, ...DRAFT_LINE }));
     }).catch(() => undefined);
     return () => {
       cancelled = true;
-      for (const p of overlays) p.setMap(null);
+      for (const o of overlays) o.setMap(null);
       overlays.length = 0;
     };
-  }, [ready, pvKey]);
+  }, [ready, draftKey]);
+
+  useEffect(() => {
+    mapRef.current?.setCursor(drawing ? 'crosshair' : '');
+  }, [drawing, ready]);
+
+  function startDrawing() {
+    setDraft([]);
+    setDrawing(true);
+  }
+  function stopDrawing() {
+    // 완성하지 않은 점이 3개 이상 남아 있으면 완성해서 넣는다.
+    if (draftRef.current.length >= 3) finishDraft();
+    setDraft([]);
+    setDrawing(false);
+  }
 
   if (failed) return <p className="error">{LOAD_FAIL}</p>;
   const missingPv = pvRings.length === 0 && view.totals.arrayAreaM2 > 0;
+  const manualByBuilding = view.results.filter((r) => (r.manualAreaM2 ?? 0) > 0);
   return (
     <>
       <div className="kakao-ref__tools">
@@ -210,18 +262,30 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
           <input type="checkbox" checked={showPv} onChange={(e) => setShowPv(e.target.checked)} />
           판정한 태양광 어레이 겹쳐 보기 <span className="kakao-ref__swatch" aria-hidden="true" />
         </label>
-        {manual && (
-          <button type="button" className={drawing ? 'secondary active' : 'secondary'} aria-pressed={drawing} disabled={!ready} onClick={toggleDrawing}>
-            {drawing ? '그리기 취소' : '어레이 직접 그리기'}
-          </button>
+        {manual && !drawing && (
+          <button type="button" className="secondary" disabled={!ready} onClick={startDrawing}>어레이 직접 그리기</button>
         )}
-        {manual && manualArrays.length > 0 && (
-          <span className="kakao-ref__count">
-            직접 그린 어레이 {manualArrays.length}개 <span className="kakao-ref__swatch kakao-ref__swatch--manual" aria-hidden="true" />
-          </span>
+        {manual && drawing && (
+          <>
+            <button type="button" disabled={draft.length < 3} onClick={finishDraft}>도형 완성 ({draft.length}점)</button>
+            <button type="button" className="secondary" disabled={draft.length === 0} onClick={() => setDraft((d) => d.slice(0, -1))}>마지막 점 취소</button>
+            <button type="button" className="secondary active" onClick={stopDrawing}>그리기 끝</button>
+          </>
         )}
       </div>
       {drawing && <p className="small-notice">{DRAW_HELP}</p>}
+      {manual && manualArrays.length > 0 && (
+        <div className="kakao-ref__summary">
+          <strong>
+            직접 그린 어레이 {manualArrays.length}개 · 더해진 면적 {m2(view.totals.manualAreaM2 ?? 0)}
+          </strong>
+          <span className="kakao-ref__swatch kakao-ref__swatch--manual" aria-hidden="true" />
+          {manual.recalculating && <span className="progress"> 다시 계산 중</span>}
+          {manualByBuilding.length > 0 && (
+            <span className="muted"> ({manualByBuilding.map((r) => `${r.name} +${m2(r.manualAreaM2)}`).join(', ')})</span>
+          )}
+        </div>
+      )}
       <div className="kakao-ref__map">
         <div ref={containerRef} className="kakao-map__canvas" />
       </div>
