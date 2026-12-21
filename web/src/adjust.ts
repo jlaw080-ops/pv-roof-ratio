@@ -1,4 +1,4 @@
-import type { AdjustState, GeoImage, Pt } from './types';
+import type { AdjustState, GeoImage, LonLat, Pt } from './types';
 
 // 모든 함수는 새 객체를 돌려주고 인자는 바꾸지 않는다.
 
@@ -9,7 +9,26 @@ export function initialState(): AdjustState {
 function copy(s: AdjustState): AdjustState {
   const offsets: Record<string, Pt> = {};
   for (const [k, v] of Object.entries(s.offsets)) offsets[k] = [v[0], v[1]];
-  return { sensitivity: s.sensitivity, globalOffset: [s.globalOffset[0], s.globalOffset[1]], offsets, excludedIds: [...s.excludedIds] };
+  const c: AdjustState = { sensitivity: s.sensitivity, globalOffset: [s.globalOffset[0], s.globalOffset[1]], offsets, excludedIds: [...s.excludedIds] };
+  if (s.manualArrays?.length) c.manualArrays = s.manualArrays.map((m) => ({ ring: m.ring.map(([x, y]) => [x, y] as LonLat) }));
+  return c;
+}
+
+/** 직접 그린 어레이를 하나 더한다(꼭짓점 3개 미만은 무시). */
+export function addManualArray(s: AdjustState, ring: LonLat[]): AdjustState {
+  const c = copy(s);
+  if (ring.length < 3) return c;
+  c.manualArrays = [...(c.manualArrays ?? []), { ring: ring.map(([x, y]) => [x, y] as LonLat) }];
+  return c;
+}
+
+/** index번째 직접 그린 어레이를 지운다. 비면 항목 자체를 뺀다. */
+export function removeManualArray(s: AdjustState, index: number): AdjustState {
+  const c = copy(s);
+  const list = (c.manualArrays ?? []).filter((_, i) => i !== index);
+  if (list.length) c.manualArrays = list;
+  else delete c.manualArrays;
+  return c;
 }
 
 /** 반올림 후 −5~5로 자른다. */

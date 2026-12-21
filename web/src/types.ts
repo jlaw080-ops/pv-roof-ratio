@@ -24,9 +24,11 @@ export interface PvParams {
 
 export interface BuildingMetrics {
   id: string; roofAreaM2: number; moduleAreaM2: number; arrayAreaM2: number;
+  /** 어레이 외곽 면적 중 직접 그려 더한 부분. */
+  manualAreaM2: number;
   ratioModule: number | null; ratioArray: number | null; shadowShare: number | null; lowConfidence: boolean;
 }
-export interface Totals { denominatorM2: number; moduleAreaM2: number; arrayAreaM2: number; ratioModule: number | null; ratioArray: number | null }
+export interface Totals { denominatorM2: number; moduleAreaM2: number; arrayAreaM2: number; manualAreaM2: number; ratioModule: number | null; ratioArray: number | null }
 
 export interface Building {
   id: string;
@@ -39,7 +41,12 @@ export interface Building {
   approvalDate: string | null;
 }
 
-export interface AdjustState { sensitivity: number; globalOffset: Pt; offsets: Record<string, Pt>; excludedIds: string[] }
+export interface AdjustState {
+  sensitivity: number; globalOffset: Pt; offsets: Record<string, Pt>; excludedIds: string[];
+  /** 카카오 위성지도를 보고 직접 그린 어레이(경위도). 예전 기록은 없다. */
+  manualArrays?: ManualArray[];
+}
+export interface ManualArray { ring: LonLat[] }
 export interface BuildingResult extends BuildingMetrics {
   name: string; denominatorM2: number; denominatorSource: 'official' | 'footprint'; included: boolean;
 }
@@ -55,6 +62,8 @@ export interface AnalysisView {
   imageCheck?: ImageCheck;
   /** 동별 태양광 어레이 테두리(경위도, 윤곽 이동을 되돌린 자리). 예전 기록은 없을 수 있다. */
   pvOutlines?: Record<string, LonLat[][]>;
+  /** state.manualArrays 순서대로 각 도형이 속한 동 id(윤곽 밖이면 null). */
+  manualAssignedIds?: Array<string | null>;
   notice: string; disclaimer: string;                          // Global Constraints의 두 문구
 }
 export interface ImageCheck {

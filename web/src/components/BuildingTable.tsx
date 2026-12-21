@@ -27,6 +27,8 @@ function RatioBar({ ratio }: { ratio: number | null }) {
   );
 }
 
+const MANUAL_TABLE_NOTE = '‘직접 그림’은 어레이 외곽 면적 중 카카오 위성지도를 보고 사람이 직접 그려 더한 부분입니다(영상 판정 아님).';
+
 /** 동별 결과 표(분석 화면과 보고서가 함께 쓴다). */
 export default function BuildingTable({ results, excludedIds, offImageIds, imageCheck, onToggle }: Props) {
   const hasOffImage = results.some((r) => offImageIds.includes(r.id));
@@ -63,7 +65,10 @@ export default function BuildingTable({ results, excludedIds, offImageIds, image
                   <td>{m2(r.roofAreaM2)}</td>
                   <td>{m2(r.moduleAreaM2)}</td>
                   <td>{pct(r.ratioModule)}</td>
-                  <td>{m2(r.arrayAreaM2)}</td>
+                  <td>
+                    {m2(r.arrayAreaM2)}
+                    {(r.manualAreaM2 ?? 0) > 0 && <span className="badge badge--manual">직접 그림 {m2(r.manualAreaM2)}</span>}
+                  </td>
                   <td><RatioBar ratio={r.ratioArray} /></td>
                   <td>{r.shadowShare === null ? '—' : pct(r.shadowShare)}</td>
                   <td>{r.lowConfidence ? <span className="badge badge--low">신뢰 낮음</span> : '보통'}</td>
@@ -73,6 +78,7 @@ export default function BuildingTable({ results, excludedIds, offImageIds, image
           </tbody>
         </table>
       </div>
+      {results.some((r) => (r.manualAreaM2 ?? 0) > 0) && <p className="small-notice">{MANUAL_TABLE_NOTE}</p>}
       {hasNotVisible && <p className="small-notice">{NOT_VISIBLE_NOTE}</p>}
       {hasUncertain && <p className="small-notice">{UNCERTAIN_NOTE}</p>}
       {hasOffImage && <p className="small-notice">{OFF_IMAGE_NOTE}</p>}

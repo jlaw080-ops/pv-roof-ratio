@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { dragAll, dragBuilding, initialState, offsetsEqual, partlyOffImageIds, resetOffsets, setSensitivity, toggleExcluded } from './adjust';
-import type { Pt } from './types';
+import { addManualArray, dragAll, dragBuilding, initialState, offsetsEqual, partlyOffImageIds, removeManualArray, resetOffsets, setSensitivity, toggleExcluded } from './adjust';
+import type { LonLat, Pt } from './types';
 
 describe('adjust', () => {
   it('상태를 바꾸되 원본은 그대로 둔다', () => {
@@ -77,5 +77,21 @@ describe('offsetsEqual', () => {
     expect(offsetsEqual(dragBuilding(initialState(), 'z', 0, 0))).toBe(true);
     expect(offsetsEqual(initialState(), base)).toBe(false);
     expect(offsetsEqual(dragAll(resetOffsets(initialState(), base), 1, 0), base)).toBe(false);
+  });
+});
+
+describe('직접 그린 어레이', () => {
+  const tri: LonLat[] = [[127, 37], [127.001, 37], [127, 37.001]];
+  it('더하고 지우며, 다른 조정에도 유지된다', () => {
+    const a = addManualArray(initialState(), tri);
+    expect(a.manualArrays).toEqual([{ ring: tri }]);
+    const b = addManualArray(setSensitivity(a, 2), tri);
+    expect(b.manualArrays).toHaveLength(2);
+    expect(toggleExcluded(b, 'x').manualArrays).toHaveLength(2);
+    const c = removeManualArray(removeManualArray(b, 0), 0);
+    expect(c.manualArrays).toBeUndefined();
+  });
+  it('꼭짓점이 3개 미만이면 더하지 않는다', () => {
+    expect(addManualArray(initialState(), tri.slice(0, 2)).manualArrays).toBeUndefined();
   });
 });

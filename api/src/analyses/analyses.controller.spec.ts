@@ -239,10 +239,38 @@ describe('AnalysesController', () => {
       { ...base, offsets: [] },
       { ...base, excludedIds: [1] },
       { ...base, excludedIds: 'a' },
+      { ...base, manualArrays: 'x' },
+      { ...base, manualArrays: [{ ring: [[0, 0], [1, 1]] }] },
+      { ...base, manualArrays: [{ ring: [[0, 0], [1, 1], [500, 0]] }] },
     ]) {
       await request(server).post(`/api/analyses/${res.body.id}/run`).send(bad).expect(400)
         .expect({ message: '설정 값이 올바르지 않습니다.' });
     }
+  });
+
+  it('카카오 지도에 직접 그린 어레이를 어레이 외곽 면적에 더한다(자동 판정과 겹친 곳은 한 번만)', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: '테스트 주소', buildings: [bld('a', 100)] }).expect(201);
+    const ll = (pts: Pt[]) => pts.map(([x, y]) => globalPxToLonLat([X0 + x, Y0 + y], ZOOM));
+    const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+    // 3~6열 × 3~10행(32칸) 중 5~6열 × 5~9행(10칸)은 자동 판정 어레이와 겹친다 → 22칸 더해짐.
+    const inside = { ring: ll([[3, 3], [7, 3], [7, 11], [3, 11]]) };
+    const outside = { ring: ll([[14, 14], [18, 14], [18, 18], [14, 18]]) };
+    const run = await request(server).post(`/api/analyses/${res.body.id}/run`)
+      .send({ ...base, manualArrays: [inside, outside] }).expect(200);
+    expect(run.body.results[0].arrayAreaM2).toBeCloseTo(47, 5);
+    expect(run.body.results[0].manualAreaM2).toBeCloseTo(22, 5);
+    expect(run.body.results[0].moduleAreaM2).toBeCloseTo(20, 5); // 모듈 기준에는 더하지 않는다
+    expect(run.body.totals.manualAreaM2).toBeCloseTo(22, 5);
+    expect(run.body.manualAssignedIds).toEqual(['a', null]);
+    expect(run.body.state.manualArrays).toHaveLength(2);
+    // 다시 열어도 그대로
+    const again = await request(server).get(`/api/analyses/${res.body.id}`).expect(200);
+    expect(again.body.totals.arrayAreaM2).toBeCloseTo(47, 5);
+    expect(again.body.manualAssignedIds).toEqual(['a', null]);
+    // 동을 제외하면 그 동에 그린 것도 빠진다
+    const ex = await request(server).post(`/api/analyses/${res.body.id}/run`)
+      .send({ ...base, excludedIds: ['a'], manualArrays: [inside] }).expect(200);
+    expect(ex.body.totals.manualAreaM2).toBe(0);
   });
 
   it('malformed JSON still answers with only { message }', async () => {

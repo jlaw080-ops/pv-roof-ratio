@@ -15,7 +15,12 @@ export interface Building {
   approvalDate: string | null;
 }
 
-export interface AdjustState { sensitivity: number; globalOffset: Pt; offsets: Record<string, Pt>; excludedIds: string[] }
+export interface AdjustState {
+  sensitivity: number; globalOffset: Pt; offsets: Record<string, Pt>; excludedIds: string[];
+  /** 카카오 위성지도를 보고 사람이 직접 그린 어레이(경위도, 바닥 윤곽 기준 자리). 예전 기록은 없다. */
+  manualArrays?: ManualArray[];
+}
+export interface ManualArray { ring: LonLat[] }
 export interface BuildingResult extends BuildingMetrics {
   name: string; denominatorM2: number; denominatorSource: 'official' | 'footprint'; included: boolean;
 }
@@ -34,6 +39,8 @@ export interface AnalysisView {
    * 바닥 윤곽 기준의 지도(카카오 참고 지도) 위에 겹쳐 볼 수 있다. 예전 기록은 빈 값이다.
    */
   pvOutlines: Record<string, LonLat[][]>;
+  /** state.manualArrays와 같은 순서로, 각 도형이 속한 동 id(어느 동 윤곽에도 안 들면 null). */
+  manualAssignedIds: Array<string | null>;
   notice: string; disclaimer: string;                          // Global Constraints의 두 문구
 }
 export interface ImageCheck {

@@ -1,5 +1,5 @@
 import type { LonLat, Pt } from './tile-math.js';
-import { ringAreaM2, rasterizePolygon, translateRing } from './polygon.js';
+import { pointInRing, rasterizePolygon, ringAreaM2, ringCentroid, translateRing } from './polygon.js';
 
 function sum(a: Uint8Array): number {
   let s = 0;
@@ -74,5 +74,16 @@ describe('polygon', () => {
     ];
     const closed: LonLat[] = [...open, open[0]];
     expect(ringAreaM2(open)).toBeCloseTo(ringAreaM2(closed), 6);
+  });
+});
+
+describe('pointInRing / ringCentroid', () => {
+  const sq: Pt[] = [[0, 0], [4, 0], [4, 2], [0, 2]];
+  it('안팎을 가린다', () => {
+    expect(pointInRing([1, 1], sq)).toBe(true);
+    expect(pointInRing([5, 1], sq)).toBe(false);
+  });
+  it('넓이 중심', () => {
+    expect(ringCentroid(sq)).toEqual([2, 1]);
   });
 });

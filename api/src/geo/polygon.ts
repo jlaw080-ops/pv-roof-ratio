@@ -58,3 +58,30 @@ export function ringAreaM2(ring: LonLat[]): number {
     first && last && (first[0] !== last[0] || first[1] !== last[1]) ? [...ring, first] : ring;
   return area(turfPolygon([closed]));
 }
+
+/** 점이 다각형 안에 있는가(짝홀 규칙). */
+export function pointInRing([px, py]: Pt, ring: Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > py !== yj > py && px < xi + ((py - yi) * (xj - xi)) / (yj - yi)) inside = !inside;
+  }
+  return inside;
+}
+
+/** 다각형의 넓이 중심(넓이가 0이면 꼭짓점 평균). */
+export function ringCentroid(ring: Pt[]): Pt {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [x0, y0] = ring[j];
+    const [x1, y1] = ring[i];
+    const f = x0 * y1 - x1 * y0;
+    a += f; cx += (x0 + x1) * f; cy += (y0 + y1) * f;
+  }
+  if (a === 0) {
+    const n = Math.max(1, ring.length);
+    return [ring.reduce((s, p) => s + p[0], 0) / n, ring.reduce((s, p) => s + p[1], 0) / n];
+  }
+  return [cx / (3 * a), cy / (3 * a)];
+}

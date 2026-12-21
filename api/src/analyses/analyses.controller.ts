@@ -58,7 +58,8 @@ function parseState(body: unknown): AdjustState {
     isObj(body.offsets) &&
     Object.values(body.offsets).every(isPair) &&
     Array.isArray(body.excludedIds) &&
-    body.excludedIds.every((x) => typeof x === 'string');
+    body.excludedIds.every((x) => typeof x === 'string') &&
+    (body.manualArrays === undefined || isManualArrays(body.manualArrays));
   if (!ok) throw new BadRequestException(BAD_STATE_MESSAGE);
   const s = body as unknown as AdjustState;
   return {
@@ -66,7 +67,26 @@ function parseState(body: unknown): AdjustState {
     globalOffset: [s.globalOffset[0], s.globalOffset[1]],
     offsets: Object.fromEntries(Object.entries(s.offsets).map(([k, [x, y]]) => [k, [x, y]])),
     excludedIds: [...s.excludedIds],
+    ...(s.manualArrays?.length
+      ? { manualArrays: s.manualArrays.map((m) => ({ ring: m.ring.map(([x, y]) => [x, y] as [number, number]) })) }
+      : {}),
   };
+}
+
+const MAX_MANUAL_ARRAYS = 300;
+const MAX_MANUAL_POINTS = 500;
+
+function isManualArrays(v: unknown): boolean {
+  return (
+    Array.isArray(v) &&
+    v.length <= MAX_MANUAL_ARRAYS &&
+    v.every((m) =>
+      isObj(m) &&
+      Array.isArray(m.ring) &&
+      m.ring.length >= 3 &&
+      m.ring.length <= MAX_MANUAL_POINTS &&
+      m.ring.every((p) => isPair(p) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90))
+  );
 }
 
 @Controller('analyses')

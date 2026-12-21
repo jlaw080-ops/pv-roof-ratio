@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { BlobNotFoundError, del as blobDel, get as blobGet, put as blobPut } from '@vercel/blob';
 import type { GeoImage, LonLat, Pt } from '../geo/tile-math.js';
-import type { AdjustState, AnalysisSummary, AnalysisView, Building, ImageCheck } from '../types.js';
+import type { Totals } from '../pv/analyze.js';
+import type { AdjustState, AnalysisSummary, AnalysisView, Building, BuildingResult, ImageCheck } from '../types.js';
 
 export const ANALYSES_REPOSITORY = Symbol('ANALYSES_REPOSITORY');
 
@@ -13,7 +14,10 @@ export interface AnalysisRow {
   buildings: Building[];
   geo: GeoImage;
   state: AdjustState;
-  result: Pick<AnalysisView, 'params' | 'results' | 'totals'> & {
+  // 예전 기록에는 manualAreaM2가 없다(읽을 때 0으로 채운다).
+  result: Pick<AnalysisView, 'params'> & {
+    results: Array<Omit<BuildingResult, 'manualAreaM2'> & { manualAreaM2?: number }>;
+    totals: Omit<Totals, 'manualAreaM2'> & { manualAreaM2?: number };
     autoOffsets?: Record<string, Pt>;
     imageCheck?: ImageCheck;
     pvOutlines?: Record<string, LonLat[][]>;

@@ -28,7 +28,8 @@ export default function ResultsPanel({ view, excludedIds, offImageIds, sensitivi
           <span>{pct(t.ratioModule)}</span>
         </div>
         <p className="muted">
-          분모 합 {m2(t.denominatorM2)} · 어레이 외곽 면적 {m2(t.arrayAreaM2)} · 모듈 픽셀 면적 {m2(t.moduleAreaM2)}
+          분모 합 {m2(t.denominatorM2)} · 어레이 외곽 면적 {m2(t.arrayAreaM2)}
+          {(t.manualAreaM2 ?? 0) > 0 && <> (그중 직접 그림 {m2(t.manualAreaM2)})</>} · 모듈 픽셀 면적 {m2(t.moduleAreaM2)}
         </p>
         {recalculating && <p className="progress">다시 계산 중</p>}
         {error && <p className="error">{error}</p>}

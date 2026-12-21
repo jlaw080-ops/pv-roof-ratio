@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { dragAll, dragBuilding, offsetsEqual, partlyOffImageIds, resetOffsets, setSensitivity, toggleExcluded } from '../adjust';
+import { addManualArray, dragAll, dragBuilding, offsetsEqual, partlyOffImageIds, removeManualArray, resetOffsets, setSensitivity, toggleExcluded } from '../adjust';
 import { ApiError, apiUrl, getAnalysis, runAnalysis, xlsxUrl } from '../api';
 import { NOT_VISIBLE_LABEL } from '../format';
 import { analysisHash } from '../route';
 import { isTruthMode, polygonAreaM2 } from '../truth';
-import type { AdjustState, AnalysisView, Pt } from '../types';
+import type { AdjustState, AnalysisView, LonLat, Pt } from '../types';
 import ImageryCanvas, { type CanvasRing } from './ImageryCanvas';
 import KakaoReference from './KakaoReference';
 import ResultsPanel from './ResultsPanel';
@@ -121,6 +121,18 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
     void submit(next);
   }
 
+  function onAddManual(ring: LonLat[]) {
+    const next = addManualArray(stateRef.current, ring);
+    updateState(next);
+    void submit(next);
+  }
+
+  function onRemoveManual(index: number) {
+    const next = removeManualArray(stateRef.current, index);
+    updateState(next);
+    void submit(next);
+  }
+
   /** base: 되돌아갈 윤곽 이동. 자동 맞춤 위치 또는 {}(원래 윤곽). */
   function onResetOffsets(base: Record<string, Pt>) {
     const cur = stateRef.current;
@@ -222,7 +234,10 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
           onTruthPolygon={(p) => setTruthPolygons((list) => [...list, p])}
         />
         <p className="notice-box">{view.notice}</p>
-        <KakaoReference view={view} />
+        <KakaoReference
+          view={view}
+          manual={{ arrays: state.manualArrays ?? [], onAdd: onAddManual, onRemove: onRemoveManual }}
+        />
       </div>
       <aside className="analysis__side">
         <p className="muted">{view.address}</p>

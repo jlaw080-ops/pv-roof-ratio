@@ -6,7 +6,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import sharp from 'sharp';
-import { ringAreaM2 } from '../geo/polygon.js';
+import { pointInRing, ringAreaM2, ringCentroid } from '../geo/polygon.js';
 import { globalPxToLonLat, lonLatToImagePx, type GeoImage, type LonLat, type Pt } from '../geo/tile-math.js';
 import {
   ANALYSIS_ZOOM,
@@ -19,7 +19,7 @@ import { autoAlign } from '../pv/align.js';
 import { analyzeBuildings, type AnalyzeItem } from '../pv/analyze.js';
 import { paramsFromSensitivity, type RgbImage } from '../pv/classify.js';
 import { ownerOutlines } from '../pv/vectorize.js';
-import type { AdjustState, AnalysisSummary, AnalysisView, Building, BuildingResult, ImageCheck } from '../types.js';
+import type { AdjustState, AnalysisSummary, AnalysisView, Building, BuildingResult, ImageCheck, ManualArray } from '../types.js';
 import { TileFetchError } from '../vworld/vworld.client.js';
 import {
   ANALYSES_REPOSITORY,
@@ -93,13 +93,28 @@ export function arrayOutlinesLonLat(
   return out;
 }
 
-async function encodeMask(moduleMask: Uint8Array, arrayMask: Uint8Array, w: number, h: number): Promise<Buffer> {
+/** 직접 그린 도형마다, 넓이 중심이 바닥 윤곽 안에 드는 동을 찾는다(없으면 null). */
+export function assignManualArrays(manual: ManualArray[], buildings: Building[], geo: GeoImage): Array<string | null> {
+  const footprints = buildings.map((b) => ({ id: b.id, px: b.ring.map((p) => lonLatToImagePx(p, geo)) }));
+  return manual.map((m) => {
+    const c = ringCentroid(m.ring.map((p) => lonLatToImagePx(p, geo)));
+    return footprints.find((f) => pointInRing(c, f.px))?.id ?? null;
+  });
+}
+
+/** 모듈은 진한 빨강, 어레이는 연한 빨강, 직접 그려 더한 곳은 파랑으로 칠한다. */
+async function encodeMask(
+  moduleMask: Uint8Array, arrayMask: Uint8Array, manualMask: Uint8Array, w: number, h: number,
+): Promise<Buffer> {
   const rgba = Buffer.alloc(w * h * 4);
   for (let i = 0; i < w * h; i++) {
-    const alpha = moduleMask[i] ? 200 : arrayMask[i] ? 90 : 0;
-    if (alpha) {
+    if (moduleMask[i] || arrayMask[i]) {
       rgba[4 * i] = 255;
-      rgba[4 * i + 3] = alpha;
+      rgba[4 * i + 3] = moduleMask[i] ? 200 : 90;
+    } else if (manualMask[i]) {
+      rgba[4 * i + 1] = 120;
+      rgba[4 * i + 2] = 255;
+      rgba[4 * i + 3] = 130;
     }
   }
   return sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
@@ -201,10 +216,24 @@ export class AnalysesService {
     const buildingsPx = buildings.map((b) => ({ ...b, ringPx: ringPxOf(b, geo, state) }));
     const denoms = new Map(buildings.map((b) => [b.id, denominator(b)]));
 
+    // 직접 그린 어레이는 바닥 윤곽 자리(카카오 지도 기준)에 있으므로, 그 동의 윤곽 이동만큼 옮겨 옥상 위에 놓는다.
+    const manual = state.manualArrays ?? [];
+    const assigned = assignManualArrays(manual, buildings, geo);
+    const manualPxOf = (id: string): Pt[][] => {
+      const [ox, oy] = state.offsets[id] ?? [0, 0];
+      const dx = state.globalOffset[0] + ox;
+      const dy = state.globalOffset[1] + oy;
+      return manual
+        .filter((_, i) => assigned[i] === id)
+        .map((m) => m.ring.map((p) => {
+          const [x, y] = lonLatToImagePx(p, geo);
+          return [x + dx, y + dy] as Pt;
+        }));
+    };
     const items: AnalyzeItem[] = buildingsPx
       .filter((b) => !excluded.has(b.id))
-      .map((b) => ({ id: b.id, ringPx: b.ringPx, denominatorM2: denoms.get(b.id)!.denominatorM2 }));
-    const { metrics, totals, moduleMask, arrayMask, arrayOwner } = analyzeBuildings(image, items, geo.mPerPx, params);
+      .map((b) => ({ id: b.id, ringPx: b.ringPx, denominatorM2: denoms.get(b.id)!.denominatorM2, manualPx: manualPxOf(b.id) }));
+    const { metrics, totals, moduleMask, arrayMask, manualMask, arrayOwner } = analyzeBuildings(image, items, geo.mPerPx, params);
     const byId = new Map(metrics.map((m) => [m.id, m]));
 
     const results: BuildingResult[] = buildings.map((b) => {
@@ -213,14 +242,14 @@ export class AnalysesService {
       if (!m) {
         return {
           id: b.id, name: b.name, ...d, included: false,
-          roofAreaM2: 0, moduleAreaM2: 0, arrayAreaM2: 0,
+          roofAreaM2: 0, moduleAreaM2: 0, arrayAreaM2: 0, manualAreaM2: 0,
           ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: false,
         };
       }
       return { ...m, name: b.name, ...d, included: true };
     });
 
-    const maskPng = await encodeMask(moduleMask, arrayMask, image.width, image.height);
+    const maskPng = await encodeMask(moduleMask, arrayMask, manualMask, image.width, image.height);
     const pvOutlines = arrayOutlinesLonLat(arrayOwner, items, geo, state);
     return { result: { params, results, totals, pvOutlines }, maskPng };
   }
@@ -236,11 +265,13 @@ export class AnalysesService {
       params: row.result.params,
       state: row.state,
       buildings: row.buildings.map((b) => ({ ...b, ringPx: ringPxOf(b, row.geo, row.state) })),
-      results: row.result.results,
-      totals: row.result.totals,
+      // 예전 기록에는 직접 그린 면적이 없으므로 0으로 채운다.
+      results: row.result.results.map((r) => ({ ...r, manualAreaM2: r.manualAreaM2 ?? 0 })),
+      totals: { ...row.result.totals, manualAreaM2: row.result.totals.manualAreaM2 ?? 0 },
       autoOffsets: row.result.autoOffsets ?? {},
       imageCheck: row.result.imageCheck ?? { notVisibleIds: [], uncertainIds: [] },
       pvOutlines: row.result.pvOutlines ?? {},
+      manualAssignedIds: assignManualArrays(row.state.manualArrays ?? [], row.buildings, row.geo),
       notice: NOTICE,
       disclaimer: DISCLAIMER,
     };
