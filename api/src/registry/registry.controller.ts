@@ -74,7 +74,7 @@ export class RegistryController {
     return last ?? summarize('', [], []);
   }
 
-  /** 여러 주소를 한 번에 확인한다(검증용, 최대 25곳). items = JSON [[주소, 경도|null, 위도|null], ...] */
+  /** 여러 주소를 한 번에 확인한다(검증용, 최대 15곳). items = JSON [[주소, 경도|null, 위도|null], ...] */
   @Get('check')
   async check(@Query('items') itemsQ?: string): Promise<Array<Record<string, unknown>>> {
     let items: unknown;
@@ -83,7 +83,7 @@ export class RegistryController {
     } catch {
       throw new BadRequestException('items가 올바르지 않습니다.');
     }
-    if (!Array.isArray(items) || items.length === 0 || items.length > 25) throw new BadRequestException('items는 1~25개여야 합니다.');
+    if (!Array.isArray(items) || items.length === 0 || items.length > 15) throw new BadRequestException('items는 1~25개여야 합니다.');
     const out: Array<Record<string, unknown>> = new Array(items.length);
     let next = 0;
     const worker = async () => {
@@ -98,7 +98,7 @@ export class RegistryController {
         }
       }
     };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    await worker();
     return out;
   }
 

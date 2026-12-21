@@ -65,7 +65,11 @@ export class KakaoClient {
   }
 
   private async get<T>(url: string): Promise<T> {
-    const res = await this.fetchFn(url, { headers: { Authorization: `KakaoAK ${this.restKey}` } });
+    let res = await this.fetchFn(url, { headers: { Authorization: `KakaoAK ${this.restKey}` } });
+    for (let attempt = 1; res.status === 429 && attempt <= 2; attempt++) {
+      await new Promise((r) => setTimeout(r, 500 * attempt));
+      res = await this.fetchFn(url, { headers: { Authorization: `KakaoAK ${this.restKey}` } });
+    }
     if (!res.ok) throw new Error(`Kakao request failed: HTTP ${res.status}`);
     return (await res.json()) as T;
   }

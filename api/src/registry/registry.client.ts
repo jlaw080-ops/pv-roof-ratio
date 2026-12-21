@@ -66,13 +66,21 @@ export class RegistryClient {
       // Encoding 키(이미 %xx가 들어 있음)를 넣어도, Decoding 키를 넣어도 되게 한다.
       const key = /%[0-9A-Fa-f]{2}/.test(this.key) ? this.key : encodeURIComponent(this.key);
       const url = `${BASE}/${op}?serviceKey=${key}&${q}`;
-      let res: Response;
-      try {
-        res = await this.fetchFn(url);
-      } catch {
-        throw new RegistryError('건축물대장 서비스에 연결하지 못했습니다.');
+      let res: Response | null = null;
+      let text = '';
+      // 공공데이터포털은 가끔 SERVICETIMEOUT을 돌려준다. 잠깐 쉬고 두 번까지 다시 묻는다.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt > 0) await new Promise((r) => setTimeout(r, 400 * attempt));
+        try {
+          res = await this.fetchFn(url);
+          text = await res.text();
+        } catch {
+          res = null;
+          continue;
+        }
+        if (!/SERVICETIMEOUT|LIMITED_NUMBER/.test(text)) break;
       }
-      const text = await res.text();
+      if (!res) throw new RegistryError('건축물대장 서비스에 연결하지 못했습니다.');
       let body: any;
       try {
         body = JSON.parse(text);
