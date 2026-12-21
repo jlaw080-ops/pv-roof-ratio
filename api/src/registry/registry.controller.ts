@@ -7,7 +7,6 @@ import {
   Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { KakaoClient } from '../kakao/kakao.client.js';
 import { VworldClient } from '../vworld/vworld.client.js';
 import { RegistryClient, RegistryError, type Jibun, type RecapRow, type TitleRow } from './registry.client.js';
 
@@ -54,7 +53,6 @@ function num(v: unknown): number | null {
 @Controller('registry')
 export class RegistryController {
   constructor(
-    private readonly kakao: KakaoClient,
     private readonly registry: RegistryClient,
     private readonly vworld: VworldClient,
   ) {}
@@ -116,31 +114,21 @@ export class RegistryController {
     const lat = num(latQ);
     if (!text && (lon === null || lat === null)) throw new BadRequestException('주소나 좌표를 주세요.');
 
-    // 후보 1: 주소의 지번. 후보 2: 좌표가 놓인 연속지적 필지(재개발로 합쳐진 대표 필지일 때가 많다).
+    // 카카오 한도를 쓰지 않도록 브이월드만 쓴다.
+    // 후보 1: 주소(지번 주소면 그 지번)의 필지. 후보 2: 목록 좌표가 놓인 필지(재개발로 합쳐진 대표 필지일 때가 많다).
     const cands: Jibun[] = [];
-    let at: { lon: number; lat: number } | null = lon !== null && lat !== null ? { lon, lat } : null;
-    try {
-      if (text) {
-        const j = await this.kakao.jibun(text);
-        if (j) cands.push(j);
-        if (!at) {
-          const hit = await this.kakao.geocode(text);
-          if (hit) at = { lon: hit.lon, lat: hit.lat };
-        }
-      } else if (at) {
-        const j = await this.kakao.jibunAt(at.lon, at.lat);
-        if (j) cands.push(j);
-      }
-    } catch {
-      throw new BadGatewayException('주소 검색 서비스에 연결하지 못했습니다.');
+    const points: Array<[number, number]> = [];
+    if (text) {
+      const p = await this.vworld.geocode(text).catch(() => null);
+      if (p) points.push(p);
     }
-    if (at) {
-      const parcel = await this.vworld.getParcelAt([at.lon, at.lat]).catch(() => null);
-      const pj = parcel ? jibunFromPnu(parcel.pnu) : null;
-      if (pj) {
-        const base = cands[0]?.label.replace(/\s[산]?\d+(-\d+)?$/, '') ?? '';
-        pj.label = `${base} ${jibunLabel(pj)}`.trim();
-        cands.push(pj);
+    if (lon !== null && lat !== null) points.push([lon, lat]);
+    for (const p of points) {
+      const parcel = await this.vworld.getParcelAt(p).catch(() => null);
+      const j = parcel ? jibunFromPnu(parcel.pnu) : null;
+      if (j) {
+        j.label = `${text || `${p[1].toFixed(5)}, ${p[0].toFixed(5)}`} → ${jibunLabel(j)}`;
+        cands.push(j);
       }
     }
     if (cands.length === 0) throw new NotFoundException('지번을 찾지 못했습니다.');

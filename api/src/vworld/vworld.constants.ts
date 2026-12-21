@@ -49,3 +49,11 @@ export function parcelAtUrl(p: [number, number], key: string, domain: string): s
     `&geomFilter=POINT(${p[0]} ${p[1]})&crs=EPSG:4326&format=json&size=10&page=1`
   );
 }
+
+/** 주소 → 좌표(브이월드 지오코더). type: road(도로명) | parcel(지번). */
+export function geocodeUrl(address: string, type: 'road' | 'parcel', key: string, domain: string): string {
+  return (
+    `${BASE}/address?service=address&request=getcoord&version=2.0&crs=epsg:4326&refine=true&simple=true&format=json` +
+    `&type=${type}&address=${encodeURIComponent(address)}&key=${key}&domain=${encodeURIComponent(domain)}`
+  );
+}

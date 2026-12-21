@@ -102,3 +102,18 @@ describe('GeocodeController', () => {
     expect(Object.keys(res.body)).toEqual(['message']);
   });
 });
+
+describe('GeocodeController fallback', () => {
+  it('uses the VWorld geocoder when Kakao fails (limit exceeded)', async () => {
+    const { GeocodeController } = await import('./geocode.controller.js');
+    const kakao = { geocode: async () => { throw new Error('HTTP 400 limit'); } } as unknown as KakaoClient;
+    const vworld = { geocode: async () => [127.1, 37.5] } as never;
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      await expect(new GeocodeController(kakao, vworld).geocode('서울 어딘가 1')).resolves.toMatchObject({ lon: 127.1, lat: 37.5 });
+    } finally {
+      console.warn = warn;
+    }
+  });
+});

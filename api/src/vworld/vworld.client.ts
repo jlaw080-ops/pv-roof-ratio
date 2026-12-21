@@ -8,6 +8,7 @@ import {
   PARCEL_FIELD,
   buildingsUrl,
   parcelAtUrl,
+  geocodeUrl,
   tileUrl,
 } from './vworld.constants.js';
 
@@ -278,6 +279,17 @@ export class VworldClient {
       }
     }
     return features.map(toBuilding).filter((x): x is Building => x !== null);
+  }
+
+  /** 주소 → 좌표. 도로명으로 먼저, 없으면 지번으로 찾는다. 카카오 한도와 무관한 대체 경로. */
+  async geocode(address: string): Promise<LonLat | null> {
+    for (const type of ['road', 'parcel'] as const) {
+      const r = await this.getJson(geocodeUrl(address, type, this.key, this.domain)).catch(() => null);
+      const pt = (r as { result?: { point?: { x?: string; y?: string } } } | null)?.result?.point;
+      const lon = Number(pt?.x), lat = Number(pt?.y);
+      if (r?.status === 'OK' && Number.isFinite(lon) && Number.isFinite(lat)) return [lon, lat];
+    }
+    return null;
   }
 
   async getParcelAt(p: LonLat): Promise<{ pnu: string; rings: LonLat[][] } | null> {
