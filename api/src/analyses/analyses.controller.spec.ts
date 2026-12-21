@@ -24,7 +24,7 @@ const dummyEnv = {
   WEB_ORIGIN: ORIGIN,
 };
 
-// 작업 5의 장면: 20×20 배경에 (5,5)~(9,9) 5×5 모듈.
+// 작업 5의 장면: 20×20 배경에 (5,5)~(9,9) 5×5 모듈(줄마다 밝기가 다른 줄무늬).
 function solid(w: number, h: number, [r, g, b]: [number, number, number]): RgbImage {
   const data = new Uint8Array(w * h * 3);
   for (let i = 0; i < w * h; i++) data.set([r, g, b], 3 * i);
@@ -32,7 +32,7 @@ function solid(w: number, h: number, [r, g, b]: [number, number, number]): RgbIm
 }
 function scene(): RgbImage {
   const img = solid(20, 20, [116, 114, 88]);
-  for (let y = 5; y <= 9; y++) for (let x = 5; x <= 9; x++) img.data.set([75, 100, 95], 3 * (y * 20 + x));
+  for (let y = 5; y <= 9; y++) for (let x = 5; x <= 9; x++) img.data.set(y % 2 ? [60, 85, 80] : [95, 120, 115], 3 * (y * 20 + x)); // 모듈 줄무늬(무늬 없는 면은 지워지므로)
   return img;
 }
 

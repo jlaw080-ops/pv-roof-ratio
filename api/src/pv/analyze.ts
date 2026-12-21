@@ -2,6 +2,7 @@ import { rasterizePolygon } from '../geo/polygon.js';
 import type { Pt } from '../geo/tile-math.js';
 import { classifyModules, shadowMask, type PvParams, type RgbImage } from './classify.js';
 import { close, dilate, fillHoles, open2x2, removeSmallComponents } from './morphology.js';
+import { removeFlatRegions } from './texture.js';
 
 export interface AnalyzeItem { id: string; ringPx: Pt[]; denominatorM2: number }
 export interface BuildingMetrics {
@@ -16,7 +17,8 @@ export function analyzeBuildings(
   const { width: w, height: h } = img;
   const raw = classifyModules(img, p);
   const minPx = Math.ceil(p.minBlobM2 / (mPerPx * mPerPx));
-  const module = removeSmallComponents(open2x2(raw, w, h), w, h, minPx);
+  // 색은 맞아도 무늬 없는 평평한 면(짙은 청회색 지붕 등)은 태양광이 아니므로 지운다.
+  const module = removeSmallComponents(removeFlatRegions(open2x2(raw, w, h), img), w, h, minPx);
   const array = dilate(fillHoles(close(module, w, h, 5), w, h), w, h, 3);
   const shadow = shadowMask(img, p);
   const a2 = mPerPx * mPerPx;

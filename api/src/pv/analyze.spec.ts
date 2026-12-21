@@ -12,7 +12,7 @@ function solid(w: number, h: number, [r, g, b]: [number, number, number]): RgbIm
 }
 function scene(): RgbImage {
   const img = solid(20, 20, [116, 114, 88]);
-  for (let y = 5; y <= 9; y++) for (let x = 5; x <= 9; x++) img.data.set([75, 100, 95], 3 * (y * 20 + x));
+  for (let y = 5; y <= 9; y++) for (let x = 5; x <= 9; x++) img.data.set(y % 2 ? [60, 85, 80] : [95, 120, 115], 3 * (y * 20 + x)); // 모듈 줄무늬(무늬 없는 면은 지워지므로)
   return img;
 }
 function sum(a: Uint8Array): number {
