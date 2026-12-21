@@ -18,7 +18,7 @@ export const DEFAULT_PARAMS: PvParams = {
   greenMinusRed: 8,
   brightnessMin: 210,
   brightnessMax: 420,
-  minBlobM2: 4,
+  minBlobM2: 8, // 모듈 약 4장. 더 작은 덩어리는 옥상 가장자리 그늘 등 오검출이 대부분이었다.
   shadowBrightnessMax: 190,
 };
 
