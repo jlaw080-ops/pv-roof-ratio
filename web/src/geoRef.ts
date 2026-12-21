@@ -28,3 +28,9 @@ export function ringBounds(rings: LonLat[][]): LonLatBounds | null {
   }
   return minLon === Infinity ? null : { minLon, minLat, maxLon, maxLat };
 }
+
+/** 동별 태양광 테두리를 한 목록으로 펼친다(꼭짓점 3개 미만은 뺀다). */
+export function flattenOutlines(outlines: Record<string, LonLat[][]> | undefined): LonLat[][] {
+  if (!outlines) return [];
+  return Object.values(outlines).flat().filter((r) => r.length >= 3);
+}

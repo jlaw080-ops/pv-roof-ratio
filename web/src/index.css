@@ -113,3 +113,5 @@ input[type='search'] { font: inherit; flex: 1; min-width: 0; padding: 7px 10px; 
 .kakao-ref__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .kakao-ref__title { margin: 0; font-size: 1rem; }
 .kakao-ref__map { position: relative; width: 100%; height: 360px; border-radius: 8px; overflow: hidden; background: #dfe3e8; }
+.kakao-ref__toggle { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 0.9rem; }
+.kakao-ref__swatch { display: inline-block; width: 14px; height: 10px; border: 2px solid #ff2d2d; background: rgba(255, 45, 45, 0.15); }

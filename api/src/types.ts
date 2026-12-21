@@ -29,6 +29,11 @@ export interface AnalysisView {
   autoOffsets: Record<string, Pt>;
   /** 처음 분석할 때 영상에서 건물 테두리가 보이는지 확인한 결과. */
   imageCheck: ImageCheck;
+  /**
+   * 동별 태양광 어레이 테두리(경위도). 영상의 옥상 기울어짐(윤곽 이동)을 되돌린 자리라서,
+   * 바닥 윤곽 기준의 지도(카카오 참고 지도) 위에 겹쳐 볼 수 있다. 예전 기록은 빈 값이다.
+   */
+  pvOutlines: Record<string, LonLat[][]>;
   notice: string; disclaimer: string;                          // Global Constraints의 두 문구
 }
 export interface ImageCheck {

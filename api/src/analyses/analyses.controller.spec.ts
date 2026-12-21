@@ -5,7 +5,8 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { BAD_JSON_MESSAGE, TOO_LARGE_BODY_MESSAGE, configureApp } from '../app.setup.js';
 import { ConfigModule, ENV } from '../config/config.module.js';
-import { globalPxToLonLat, type GeoImage, type Pt } from '../geo/tile-math.js';
+import { globalPxToLonLat, lonLatToGlobalPx, type GeoImage, type Pt } from '../geo/tile-math.js';
+import { signedArea } from '../pv/vectorize.js';
 import { ImageTooLargeError, StitchService } from '../imagery/stitch.service.js';
 import { DISCLAIMER, NOTICE } from '../notices.js';
 import type { RgbImage } from '../pv/classify.js';
@@ -120,6 +121,11 @@ describe('AnalysesController', () => {
     const ringPx = res.body.buildings[0].ringPx as Pt[];
     expect(ringPx[0]![0]).toBeCloseTo(2, 3);
     expect(ringPx[0]![1]).toBeCloseTo(2, 3);
+    // 카카오 참고 지도에 겹쳐 볼 어레이 테두리(경위도): 영상 좌표로 되돌리면 넓이가 어레이 넓이(25㎡)와 같다
+    const outlines = res.body.pvOutlines.a as Array<Array<[number, number]>>;
+    expect(outlines).toHaveLength(1);
+    const back = outlines[0]!.map((p) => lonLatToGlobalPx(p, ZOOM)).map(([x, y]) => [x - X0, y - Y0] as Pt);
+    expect(Math.abs(signedArea(back) - 25)).toBeLessThan(0.5);
 
     // 다시 계산은 저장된 영상을 쓴다
     const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
@@ -131,6 +137,7 @@ describe('AnalysesController', () => {
     const ex = await request(server).post(`/api/analyses/${id}/run`).send({ ...base, excludedIds: ['a'] }).expect(200);
     expect(ex.body.results[0]).toMatchObject({ included: false, ratioArray: null });
     expect(ex.body.totals.ratioArray).toBeNull();
+    expect(ex.body.pvOutlines).toEqual({});
 
     // 윤곽을 영상 밖으로 끌어냄
     const off = await request(server).post(`/api/analyses/${id}/run`).send({ ...base, offsets: { a: [100, 0] } }).expect(200);

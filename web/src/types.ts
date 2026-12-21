@@ -53,6 +53,8 @@ export interface AnalysisView {
   autoOffsets?: Record<string, Pt>;
   /** 처음 분석할 때 영상에서 건물 테두리가 보이는지 확인한 결과. 예전 기록은 없을 수 있다. */
   imageCheck?: ImageCheck;
+  /** 동별 태양광 어레이 테두리(경위도, 윤곽 이동을 되돌린 자리). 예전 기록은 없을 수 있다. */
+  pvOutlines?: Record<string, LonLat[][]>;
   notice: string; disclaimer: string;                          // Global Constraints의 두 문구
 }
 export interface ImageCheck {

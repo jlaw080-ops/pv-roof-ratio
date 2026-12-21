@@ -16,7 +16,7 @@ const ARRAY_MIN_WIDTH_M = 1.6;
 
 export function analyzeBuildings(
   img: RgbImage, items: AnalyzeItem[], mPerPx: number, p: PvParams,
-): { metrics: BuildingMetrics[]; totals: Totals; moduleMask: Uint8Array; arrayMask: Uint8Array } {
+): { metrics: BuildingMetrics[]; totals: Totals; moduleMask: Uint8Array; arrayMask: Uint8Array; arrayOwner: Int32Array } {
   const { width: w, height: h } = img;
   const raw = classifyModules(img, p);
   const minPx = Math.ceil(p.minBlobM2 / (mPerPx * mPerPx));
@@ -34,9 +34,11 @@ export function analyzeBuildings(
 
   const moduleMask = new Uint8Array(w * h);
   const arrayMask = new Uint8Array(w * h);
+  // 어레이 픽셀이 어느 동(items 순번 + 1)의 것인지. 겹쳐 보기용 테두리를 만들 때 쓴다.
+  const arrayOwner = new Int32Array(w * h);
   const totals: Totals = { denominatorM2: 0, moduleAreaM2: 0, arrayAreaM2: 0, ratioModule: null, ratioArray: null };
 
-  const metrics = items.map((it): BuildingMetrics => {
+  const metrics = items.map((it, idx): BuildingMetrics => {
     const roof = rasterizePolygon(it.ringPx, w, h);
     let roofPx = 0, modPx = 0, arrPx = 0, shPx = 0;
     for (let i = 0; i < roof.length; i++) {
@@ -55,7 +57,7 @@ export function analyzeBuildings(
     for (let i = 0; i < roof.length; i++) {
       if (!roof[i]) continue;
       if (module[i]) moduleMask[i] = 1;
-      if (array[i]) arrayMask[i] = 1;
+      if (array[i]) { arrayMask[i] = 1; arrayOwner[i] = idx + 1; }
     }
     totals.denominatorM2 += it.denominatorM2;
     totals.moduleAreaM2 += moduleAreaM2;
@@ -74,5 +76,5 @@ export function analyzeBuildings(
     totals.ratioModule = totals.moduleAreaM2 / totals.denominatorM2;
     totals.ratioArray = totals.arrayAreaM2 / totals.denominatorM2;
   }
-  return { metrics, totals, moduleMask, arrayMask };
+  return { metrics, totals, moduleMask, arrayMask, arrayOwner };
 }

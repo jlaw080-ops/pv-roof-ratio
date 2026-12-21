@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { imageCenterLonLat, ringBounds } from './geoRef';
+import { flattenOutlines, imageCenterLonLat, ringBounds } from './geoRef';
 import type { LonLat } from './types';
 
 // api/src/geo/tile-math.ts의 정방향 공식을 그대로 옮겨 왔다.
@@ -47,5 +47,13 @@ describe('ringBounds', () => {
   it('returns null for no points', () => {
     expect(ringBounds([])).toBeNull();
     expect(ringBounds([[]])).toBeNull();
+  });
+});
+
+describe('flattenOutlines', () => {
+  it('동별 테두리를 펼치고 꼭짓점이 모자란 것은 뺀다', () => {
+    const sq: LonLat[] = [[0, 0], [1, 0], [1, 1]];
+    expect(flattenOutlines({ a: [sq, [[0, 0], [1, 1]]], b: [sq] })).toEqual([sq, sq]);
+    expect(flattenOutlines(undefined)).toEqual([]);
   });
 });

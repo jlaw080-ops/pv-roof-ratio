@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import sharp from 'sharp';
 import { ringAreaM2 } from '../geo/polygon.js';
-import { lonLatToImagePx, type GeoImage, type Pt } from '../geo/tile-math.js';
+import { globalPxToLonLat, lonLatToImagePx, type GeoImage, type LonLat, type Pt } from '../geo/tile-math.js';
 import {
   ANALYSIS_ZOOM,
   ImageTooLargeError,
@@ -18,6 +18,7 @@ import { DISCLAIMER, NOTICE } from '../notices.js';
 import { autoAlign } from '../pv/align.js';
 import { analyzeBuildings, type AnalyzeItem } from '../pv/analyze.js';
 import { paramsFromSensitivity, type RgbImage } from '../pv/classify.js';
+import { ownerOutlines } from '../pv/vectorize.js';
 import type { AdjustState, AnalysisSummary, AnalysisView, Building, BuildingResult, ImageCheck } from '../types.js';
 import { TileFetchError } from '../vworld/vworld.client.js';
 import {
@@ -68,6 +69,28 @@ function ringPxOf(b: Building, geo: GeoImage, state: AdjustState): Pt[] {
     const [x, y] = lonLatToImagePx(p, geo);
     return [x + gx + ox, y + gy + oy];
   });
+}
+
+/**
+ * 동별 어레이 테두리를 경위도로 바꾼다. 영상의 어레이는 기울어진 옥상 위에 있으므로,
+ * 그 동의 윤곽 이동만큼 되돌려 바닥 윤곽 자리에 놓는다(카카오 참고 지도에 겹쳐 보기용).
+ */
+export function arrayOutlinesLonLat(
+  arrayOwner: Int32Array, items: Array<{ id: string }>, geo: GeoImage, state: AdjustState,
+): Record<string, LonLat[][]> {
+  const out: Record<string, LonLat[][]> = {};
+  const round = (v: number) => Math.round(v * 1e7) / 1e7;
+  for (const [owner, rings] of ownerOutlines(arrayOwner, geo.width, geo.height)) {
+    const id = items[owner - 1].id;
+    const [ox, oy] = state.offsets[id] ?? [0, 0];
+    const dx = state.globalOffset[0] + ox;
+    const dy = state.globalOffset[1] + oy;
+    out[id] = rings.map((ring) => ring.map(([x, y]) => {
+      const [lon, lat] = globalPxToLonLat([geo.originX + x - dx, geo.originY + y - dy], geo.zoom);
+      return [round(lon), round(lat)] as LonLat;
+    }));
+  }
+  return out;
 }
 
 async function encodeMask(moduleMask: Uint8Array, arrayMask: Uint8Array, w: number, h: number): Promise<Buffer> {
@@ -181,7 +204,7 @@ export class AnalysesService {
     const items: AnalyzeItem[] = buildingsPx
       .filter((b) => !excluded.has(b.id))
       .map((b) => ({ id: b.id, ringPx: b.ringPx, denominatorM2: denoms.get(b.id)!.denominatorM2 }));
-    const { metrics, totals, moduleMask, arrayMask } = analyzeBuildings(image, items, geo.mPerPx, params);
+    const { metrics, totals, moduleMask, arrayMask, arrayOwner } = analyzeBuildings(image, items, geo.mPerPx, params);
     const byId = new Map(metrics.map((m) => [m.id, m]));
 
     const results: BuildingResult[] = buildings.map((b) => {
@@ -198,7 +221,8 @@ export class AnalysesService {
     });
 
     const maskPng = await encodeMask(moduleMask, arrayMask, image.width, image.height);
-    return { result: { params, results, totals }, maskPng };
+    const pvOutlines = arrayOutlinesLonLat(arrayOwner, items, geo, state);
+    return { result: { params, results, totals, pvOutlines }, maskPng };
   }
 
   private view(row: AnalysisRow, maskPng: Buffer): AnalysisView {
@@ -216,6 +240,7 @@ export class AnalysesService {
       totals: row.result.totals,
       autoOffsets: row.result.autoOffsets ?? {},
       imageCheck: row.result.imageCheck ?? { notVisibleIds: [], uncertainIds: [] },
+      pvOutlines: row.result.pvOutlines ?? {},
       notice: NOTICE,
       disclaimer: DISCLAIMER,
     };
