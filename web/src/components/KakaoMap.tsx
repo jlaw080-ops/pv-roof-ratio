@@ -11,6 +11,8 @@ interface Props {
   onDrawn: (ring: LonLat[]) => void;
   /** 켜져 있으면 지도를 누른 자리를 onPicked로 알린다(건물 더 불러오기). */
   picking?: boolean;
+  /** 켜면 선택하지 않은 건물 윤곽(옛 건물 등)을 지도에서 숨긴다. */
+  hideUnselected?: boolean;
   onPicked?: (lon: number, lat: number) => void;
 }
 
@@ -23,7 +25,7 @@ const UNSELECTED_STYLE: kakao.maps.PolygonOptions = {
   strokeWeight: 1.5, strokeColor: '#ffffff', strokeOpacity: 0.7, fillColor: '#ffffff', fillOpacity: 0.01,
 };
 
-export default function KakaoMap({ center, buildings, selectedIds, onToggle, drawing, onDrawn, picking = false, onPicked }: Props) {
+export default function KakaoMap({ center, buildings, selectedIds, onToggle, drawing, onDrawn, picking = false, onPicked, hideUnselected = false }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<kakao.maps.Map | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -113,9 +115,11 @@ export default function KakaoMap({ center, buildings, selectedIds, onToggle, dra
   // 선택 상태에 맞춰 모양을 바꾼다.
   useEffect(() => {
     for (const [id, polygon] of polygonsRef.current) {
-      polygon.setOptions(selectedIds.includes(id) ? SELECTED_STYLE : UNSELECTED_STYLE);
+      const on = selectedIds.includes(id);
+      polygon.setOptions(on ? SELECTED_STYLE : UNSELECTED_STYLE);
+      polygon.setMap(on || !hideUnselected ? map : null);
     }
-  }, [map, buildings, selectedIds]);
+  }, [map, buildings, selectedIds, hideUnselected]);
 
   // 직접 그리기 모드를 켜고 끈다.
   useEffect(() => {

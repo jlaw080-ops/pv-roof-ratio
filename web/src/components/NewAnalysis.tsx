@@ -24,6 +24,7 @@ export default function NewAnalysis() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [hideUnselected, setHideUnselected] = useState(false);
   const [moreBusy, setMoreBusy] = useState(false);
   const [moreNote, setMoreNote] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -117,6 +118,7 @@ export default function NewAnalysis() {
           drawing={drawing}
           onDrawn={onDrawn}
           picking={picking}
+          hideUnselected={hideUnselected}
           onPicked={(lon, lat) => void loadMore(lon, lat)}
         />
         <p className="small-notice">{IMAGERY_NOTICE}</p>
@@ -136,6 +138,12 @@ export default function NewAnalysis() {
             </button>
           </div>
         </div>
+        {searched && (
+          <label className="muted">
+            <input type="checkbox" checked={hideUnselected} onChange={(e) => setHideUnselected(e.target.checked)} />{' '}
+            선택 안 한 건물(흰 윤곽) 숨기기
+          </label>
+        )}
         {picking && <p className="muted">빠진 동이 있는 자리를 지도에서 누르세요. 그 주변(약 300m)과 그 자리 필지의 브이월드 건물을 더 불러옵니다.</p>}
         {moreNote && <p className="muted" role="status">{moreNote}</p>}
         {drawing && <p className="muted">지도에서 건물 모서리를 차례로 누르고, 마지막 점에서 오른쪽 버튼을 눌러 마칩니다.</p>}
