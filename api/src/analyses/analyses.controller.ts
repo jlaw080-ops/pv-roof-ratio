@@ -126,6 +126,13 @@ export class AnalysesController {
     return new StreamableFile(jpeg, { type: 'image/jpeg', length: jpeg.length });
   }
 
+  /** 진단용: 같은 영상과 판정 마스크를 base64 글자로 준다(바이너리를 못 받는 도구용). */
+  @Get(':id/image.b64')
+  async imageB64(@Param('id') id: string): Promise<{ jpeg: string; mask: string }> {
+    const [jpeg, view] = await Promise.all([this.service.image(id), this.service.get(id)]);
+    return { jpeg: jpeg.toString('base64'), mask: view.maskPng.replace(/^data:image\/png;base64,/, '') };
+  }
+
   @Get(':id/export.xlsx')
   async exportXlsx(@Param('id') id: string): Promise<StreamableFile> {
     const view = await this.service.get(id);
