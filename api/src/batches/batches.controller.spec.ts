@@ -71,6 +71,15 @@ describe('BatchesController', () => {
     expect(ws.getCell('F3').value).toBe('실패');
   });
 
+  it('DELETE 로 목록을 지우면 목록에서 빠지고, 다시 지우면 404', async () => {
+    const res = await request(server).post('/api/batches').send({ name: '지울 목록', items: [item('가')] }).expect(201);
+    await request(server).delete(`/api/batches/${res.body.id}`).expect(204);
+    await request(server).get(`/api/batches/${res.body.id}`).expect(404);
+    const list = await request(server).get('/api/batches').expect(200);
+    expect(list.body.some((b: { id: string }) => b.id === res.body.id)).toBe(false);
+    await request(server).delete(`/api/batches/${res.body.id}`).expect(404);
+  });
+
   it('형식이 틀리면 400, 없는 목록·번호는 404', async () => {
     await request(server).post('/api/batches').send({ name: 'x', items: [] }).expect(400);
     await request(server).post('/api/batches').send({ name: 'x', items: [{ name: 1 }] }).expect(400);

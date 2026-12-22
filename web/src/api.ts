@@ -45,6 +45,31 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+/** 지우기. 성공은 204(본문 없음). */
+async function del(path: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), { method: 'DELETE' });
+  } catch {
+    throw new ApiError(NETWORK_MESSAGE, 0);
+  }
+  if (res.ok) return;
+  let message = BAD_RESPONSE_MESSAGE;
+  try {
+    const b = (await res.json()) as { message?: unknown };
+    if (typeof b.message === 'string') message = b.message;
+  } catch { /* 본문 없음 */ }
+  throw new ApiError(message, res.status);
+}
+
+export function deleteAnalysis(id: string): Promise<void> {
+  return del(`/api/analyses/${encodeURIComponent(id)}`);
+}
+
+export function deleteBatch(id: string): Promise<void> {
+  return del(`/api/batches/${encodeURIComponent(id)}`);
+}
+
 function postJson<T>(path: string, data: unknown): Promise<T> {
   return request<T>(path, {
     method: 'POST',

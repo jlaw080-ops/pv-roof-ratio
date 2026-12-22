@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -139,5 +140,11 @@ export class AnalysesController {
   @Get(':id')
   get(@Param('id') id: string): Promise<AnalysisView> {
     return this.service.get(id);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@Param('id') id: string): Promise<void> {
+    await this.service.remove(id);
   }
 }

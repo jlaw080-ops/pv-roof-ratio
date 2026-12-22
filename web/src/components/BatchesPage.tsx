@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ApiError, createBatch, listBatches } from '../api';
+import { ApiError, createBatch, deleteBatch, listBatches } from '../api';
 import { itemsFromCsv, type BatchItem, type BatchSummary } from '../batch';
 import { seoulDate } from '../format';
 import { batchHash } from '../route';
@@ -25,6 +25,19 @@ export default function BatchesPage() {
     );
     return () => { alive = false; };
   }, []);
+
+  async function removeBatch(id: string, name: string) {
+    if (!window.confirm(`목록 ‘${name}’을 지울까요? 되돌릴 수 없습니다. (단지별 분석 기록은 ‘분석 이력’에 남습니다.)`)) return;
+    try {
+      await deleteBatch(id);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) {
+        setListError(messageOf(e));
+        return;
+      }
+    }
+    setList((l) => l?.filter((b) => b.id !== id) ?? null);
+  }
 
   async function onFile(file: File | undefined) {
     setFileError(null);
@@ -87,13 +100,14 @@ export default function BatchesPage() {
         {list && list.length === 0 && <p className="muted">아직 일괄 분석 목록이 없습니다.</p>}
         {list && list.length > 0 && (
           <table className="results-table history-table">
-            <thead><tr><th>목록</th><th>만든 날</th><th>진행</th></tr></thead>
+            <thead><tr><th>목록</th><th>만든 날</th><th>진행</th><th /></tr></thead>
             <tbody>
               {list.map((b) => (
-                <tr key={b.id} className="history-row" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) return; window.location.hash = batchHash(b.id); }}>
+                <tr key={b.id} className="history-row" onClick={(e) => { if ((e.target as HTMLElement).closest('a, button')) return; window.location.hash = batchHash(b.id); }}>
                   <td><a href={batchHash(b.id)}>{b.name}</a></td>
                   <td>{seoulDate(b.createdAt)}</td>
                   <td>{b.done}/{b.total} 완료{b.failed > 0 && ` · 실패 ${b.failed}`}</td>
+                  <td><button type="button" className="danger" onClick={() => void removeBatch(b.id, b.name)}>삭제</button></td>
                 </tr>
               ))}
             </tbody>

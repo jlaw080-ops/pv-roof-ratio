@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Inject,
@@ -97,6 +98,12 @@ export class BatchesController {
   @Get(':id')
   get(@Param('id') id: string): Promise<Batch> {
     return this.load(id);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@Param('id') id: string): Promise<void> {
+    if (!UUID_RE.test(id) || !(await this.repo.delete(id))) throw new NotFoundException(NOT_FOUND_MESSAGE);
   }
 
   @Put(':id/items/:index')

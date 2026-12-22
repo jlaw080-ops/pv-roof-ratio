@@ -39,6 +39,8 @@ export interface AnalysesRepository {
   getImage(imagePath: string): Promise<Buffer>;
   /** 없으면 ImageNotFoundError */
   getMask(id: string): Promise<Buffer>;
+  /** 기록과 저장한 영상·마스크를 지운다. 없는 기록이면 false. */
+  delete(id: string): Promise<boolean>;
 }
 
 export class ImageNotFoundError extends Error {}
@@ -135,6 +137,14 @@ export class NeonBlobAnalysesRepository implements AnalysesRepository {
     return this.getBlob(imagePath);
   }
 
+  async delete(id: string): Promise<boolean> {
+    const rows = await this.sql`delete from analyses where id = ${id} returning image_path`;
+    if (rows.length === 0) return false;
+    // 기록이 지워졌으면 파일 삭제가 실패해도 성공으로 본다(남은 파일은 화면에서 닿을 수 없다).
+    await blobDel([rows[0]!.image_path as string, maskPathFor(id)], { token: this.blobToken }).catch(() => undefined);
+    return true;
+  }
+
   getMask(id: string): Promise<Buffer> {
     return this.getBlob(maskPathFor(id));
   }
@@ -183,6 +193,15 @@ export class InMemoryAnalysesRepository implements AnalysesRepository {
   async get(id: string): Promise<AnalysisRow | null> {
     const r = this.rows.find((x) => x.id === id);
     return r ? structuredClone(r) : null;
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const at = this.rows.findIndex((x) => x.id === id);
+    if (at < 0) return false;
+    const [r] = this.rows.splice(at, 1);
+    this.files.delete(r!.imagePath);
+    this.files.delete(maskPathFor(id));
+    return true;
   }
 
   async list(): Promise<AnalysisSummary[]> {

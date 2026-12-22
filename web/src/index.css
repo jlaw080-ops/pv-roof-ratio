@@ -130,3 +130,8 @@ input[type='search'] { font: inherit; flex: 1; min-width: 0; padding: 7px 10px; 
 .batch .small { font-size: 0.8rem; }
 
 .kakao-ref__swatch--detect { background: transparent; border: 2px dashed #2ee66b; }
+
+.history-tools { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.history-check { width: 32px; text-align: center; }
+button.danger { border: 1px solid #d33; color: #d33; background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button.danger:disabled { opacity: 0.4; cursor: default; }

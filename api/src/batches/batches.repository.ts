@@ -11,6 +11,8 @@ export interface BatchesRepository {
   list(): Promise<BatchSummary[]>;
   /** 없는 목록이나 범위 밖 번호면 false */
   updateItem(id: string, index: number, item: BatchItem): Promise<boolean>;
+  /** 목록만 지운다(각 단지의 분석 기록은 남는다). 없으면 false. */
+  delete(id: string): Promise<boolean>;
 }
 
 const toIso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
@@ -70,6 +72,12 @@ export class NeonBatchesRepository implements BatchesRepository {
     return rows.map((r) => summarize(r.id as string, r.name as string, toIso(r.created_at), r.items as BatchItem[]));
   }
 
+  async delete(id: string): Promise<boolean> {
+    await this.ensure();
+    const rows = await this.sql`delete from batches where id = ${id} returning id`;
+    return rows.length > 0;
+  }
+
   async updateItem(id: string, index: number, item: BatchItem): Promise<boolean> {
     await this.ensure();
     const rows = await this.sql`
@@ -91,6 +99,10 @@ export class InMemoryBatchesRepository implements BatchesRepository {
     const b: Batch = { id, name, createdAt, items: structuredClone(items) };
     this.rows.set(id, b);
     return structuredClone(b);
+  }
+
+  async delete(id: string): Promise<boolean> {
+    return this.rows.delete(id);
   }
 
   async get(id: string): Promise<Batch | null> {

@@ -337,6 +337,16 @@ describe('AnalysesController', () => {
     await request(server).post(`/api/analyses/${res.body.id}/run`).send({ ...base, autoOff: 'yes' }).expect(400);
   });
 
+  it('DELETE /api/analyses/:id 는 기록과 영상·마스크를 지우고, 다시 지우면 404', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: '테스트 주소', buildings: [bld('a', 100)] }).expect(201);
+    const id = res.body.id as string;
+    await request(server).delete(`/api/analyses/${id}`).expect(204);
+    await request(server).get(`/api/analyses/${id}`).expect(404);
+    expect([...repo.files.keys()].some((k) => k.includes(id))).toBe(false);
+    await request(server).delete(`/api/analyses/${id}`).expect(404);
+    await request(server).delete('/api/analyses/not-a-uuid').expect(404);
+  });
+
   it('malformed JSON still answers with only { message }', async () => {
     const res = await request(server)
       .post('/api/analyses')

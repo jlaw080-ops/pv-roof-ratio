@@ -210,6 +210,12 @@ export class AnalysesService {
     }
   }
 
+  /** 기록과 저장 파일을 지운다. */
+  async remove(id: string): Promise<void> {
+    const ok = UUID_RE.test(id) && (await this.repo.delete(id));
+    if (!ok) throw new NotFoundException(NOT_FOUND_MESSAGE);
+  }
+
   private async load(id: string): Promise<AnalysisRow> {
     const row = UUID_RE.test(id) ? await this.repo.get(id) : null;
     if (!row) throw new NotFoundException(NOT_FOUND_MESSAGE);
