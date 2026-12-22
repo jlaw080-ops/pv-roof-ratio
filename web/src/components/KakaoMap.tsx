@@ -9,6 +9,9 @@ interface Props {
   onToggle: (id: string) => void;
   drawing: boolean;
   onDrawn: (ring: LonLat[]) => void;
+  /** 켜져 있으면 지도를 누른 자리를 onPicked로 알린다(건물 더 불러오기). */
+  picking?: boolean;
+  onPicked?: (lon: number, lat: number) => void;
 }
 
 const DEFAULT_CENTER = { lon: 126.978, lat: 37.5665 }; // 서울시청
@@ -20,7 +23,7 @@ const UNSELECTED_STYLE: kakao.maps.PolygonOptions = {
   strokeWeight: 1.5, strokeColor: '#ffffff', strokeOpacity: 0.7, fillColor: '#ffffff', fillOpacity: 0.01,
 };
 
-export default function KakaoMap({ center, buildings, selectedIds, onToggle, drawing, onDrawn }: Props) {
+export default function KakaoMap({ center, buildings, selectedIds, onToggle, drawing, onDrawn, picking = false, onPicked }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<kakao.maps.Map | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -29,10 +32,15 @@ export default function KakaoMap({ center, buildings, selectedIds, onToggle, dra
   // 지도 이벤트 처리기 안에서도 최신 함수를 부르도록 ref에 둔다.
   const onToggleRef = useRef(onToggle);
   const onDrawnRef = useRef(onDrawn);
+  const pickRef = useRef({ picking, onPicked });
   useEffect(() => {
     onToggleRef.current = onToggle;
     onDrawnRef.current = onDrawn;
+    pickRef.current = { picking, onPicked };
   });
+  useEffect(() => {
+    map?.setCursor(picking ? 'crosshair' : '');
+  }, [map, picking]);
 
   // SDK를 불러와 지도와 그리기 도구를 만든다.
   useEffect(() => {
@@ -57,6 +65,12 @@ export default function KakaoMap({ center, buildings, selectedIds, onToggle, dra
           if (ring.length >= 3) onDrawnRef.current(ring);
         });
         managerRef.current = manager;
+        k.maps.event.addListener(m, 'click', (e) => {
+          const { picking: on, onPicked: cb } = pickRef.current;
+          if (!on || !cb) return;
+          const ll = (e as kakao.maps.MouseEvent).latLng;
+          cb(ll.getLng(), ll.getLat());
+        });
         setMap(m);
       })
       .catch((e: unknown) => {

@@ -23,6 +23,9 @@ export default function NewAnalysis() {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [drawing, setDrawing] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [moreBusy, setMoreBusy] = useState(false);
+  const [moreNote, setMoreNote] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const searchSeq = useRef(0);
@@ -64,6 +67,30 @@ export default function NewAnalysis() {
     setSelectedIds((s) => [...s, next[next.length - 1].id]);
   }
 
+  /** 누른 자리 주변의 브이월드 건물을 더 불러와 목록에 합친다. 그 자리 필지의 동은 바로 선택한다. */
+  async function loadMore(lon: number, lat: number) {
+    setPicking(false);
+    setMoreBusy(true);
+    setMoreNote(null);
+    try {
+      const res = await getBuildings(lon, lat);
+      const have = new Set(buildings.map((b) => b.id));
+      const added = res.buildings.filter((b) => !have.has(b.id));
+      const pick = res.defaultSelectedIds.filter((id) => added.some((b) => b.id === id));
+      setBuildings((bs) => [...bs, ...added.filter((b) => !bs.some((x) => x.id === b.id))]);
+      setSelectedIds((s) => [...s, ...pick.filter((id) => !s.includes(id))]);
+      setMoreNote(
+        added.length === 0
+          ? '그 자리에서 새로 찾은 건물이 없습니다. 브이월드 건물 정보에 아직 없는 동이면 [직접 그리기]로 윤곽을 그려 주세요.'
+          : `건물 ${added.length}개를 더 불러왔고, 그중 ${pick.length}개를 선택했습니다. 나머지는 지도에서 눌러 고르세요.`,
+      );
+    } catch (e) {
+      setMoreNote(messageOf(e));
+    } finally {
+      setMoreBusy(false);
+    }
+  }
+
   async function run() {
     if (selectedIds.length === 0 || running) return;
     setRunning(true);
@@ -89,6 +116,8 @@ export default function NewAnalysis() {
           onToggle={onToggle}
           drawing={drawing}
           onDrawn={onDrawn}
+          picking={picking}
+          onPicked={(lon, lat) => void loadMore(lon, lat)}
         />
         <p className="small-notice">{IMAGERY_NOTICE}</p>
       </section>
@@ -97,10 +126,18 @@ export default function NewAnalysis() {
         {addressName && <p className="muted">검색 위치: {addressName}</p>}
         <div className="side-header">
           <h2>건물 선택 {buildings.length > 0 && <span className="muted">({selectedIds.length}/{buildings.length})</span>}</h2>
-          <button type="button" className={drawing ? 'secondary active' : 'secondary'} onClick={() => setDrawing((d) => !d)}>
-            {drawing ? '그리기 취소' : '직접 그리기'}
-          </button>
+          <div>
+            <button type="button" className={picking ? 'secondary active' : 'secondary'} disabled={!searched || moreBusy || drawing}
+              onClick={() => { setPicking((p) => !p); setMoreNote(null); }}>
+              {picking ? '불러오기 취소' : moreBusy ? '불러오는 중…' : '건물 더 불러오기'}
+            </button>{' '}
+            <button type="button" className={drawing ? 'secondary active' : 'secondary'} disabled={picking} onClick={() => setDrawing((d) => !d)}>
+              {drawing ? '그리기 취소' : '직접 그리기'}
+            </button>
+          </div>
         </div>
+        {picking && <p className="muted">빠진 동이 있는 자리를 지도에서 누르세요. 그 주변(약 300m)과 그 자리 필지의 브이월드 건물을 더 불러옵니다.</p>}
+        {moreNote && <p className="muted" role="status">{moreNote}</p>}
         {drawing && <p className="muted">지도에서 건물 모서리를 차례로 누르고, 마지막 점에서 오른쪽 버튼을 눌러 마칩니다.</p>}
         <BuildingList buildings={buildings} selectedIds={selectedIds} onToggle={onToggle} searched={searched} />
         <div className="run-area">
