@@ -2,6 +2,7 @@ import { rasterizePolygon } from '../geo/polygon.js';
 import type { Pt } from '../geo/tile-math.js';
 import { classifyModules, shadowMask, type PvParams, type RgbImage } from './classify.js';
 import { close, fillHoles, open, open2x2, removeSmallComponents } from './morphology.js';
+import { rectifyComponents } from './rectify.js';
 import { removeFlatRegions } from './texture.js';
 
 export interface AnalyzeItem {
@@ -48,7 +49,8 @@ export function analyzeBuildings(
   // 어레이 외곽: 모듈 사이 틈만 메운다(바깥으로 넓히지 않는다: 넓히면 옆 그림자까지 덮는다).
   // 자동 판정 끄기: 모듈·어레이를 모두 비워, 사람이 그린 어레이만 남긴다.
   const module = autoOff ? new Uint8Array(w * h) : moduleAuto;
-  const array = autoOff ? module : fillHoles(close(module, w, h, 5), w, h);
+  // 들쭉날쭉한 가장자리는 덩어리를 감싸는 직사각형으로 고른다(패널 배열은 대개 직사각형).
+  const array = autoOff ? module : rectifyComponents(fillHoles(close(module, w, h, 5), w, h), w, h);
   const shadow = shadowMask(img, p);
   const a2 = mPerPx * mPerPx;
 
