@@ -37,7 +37,10 @@ export function analyzeBuildings(
   img: RgbImage, items: AnalyzeItem[], mPerPx: number, p: PvParams, autoOff = false,
 ): { metrics: BuildingMetrics[]; totals: Totals; moduleMask: Uint8Array; arrayMask: Uint8Array; manualMask: Uint8Array; erasedMask: Uint8Array; arrayOwner: Int32Array } {
   const { width: w, height: h } = img;
-  const raw = classifyModules(img, p);
+  // 모듈 칸 사이 어두운 격자선 때문에 판정이 칸 단위로 쪼개지면 뒤의 '가는 띠 지우기'에서 통째로 사라진다.
+  // 먼저 3픽셀 닫기로 격자선 틈을 메운다(수색로 300: 이 단계 없이는 대부분의 어레이가 빠졌다).
+  const rawPx = classifyModules(img, p);
+  const raw = close(rawPx, w, h, 3);
   const minPx = Math.ceil(p.minBlobM2 / (mPerPx * mPerPx));
   // 색은 맞아도 무늬 없는 평평한 면(짙은 청회색 지붕 등)은 태양광이 아니므로 지운다.
   const candidate = removeSmallComponents(removeFlatRegions(open2x2(raw, w, h), img), w, h, minPx);
@@ -45,7 +48,9 @@ export function analyzeBuildings(
   // 삐져나온 돌기를 지운 뒤, 그 안의 모듈 픽셀만 남긴다.
   const k = Math.max(3, 2 * Math.round(ARRAY_MIN_WIDTH_M / mPerPx / 2) + 1);
   const arrayShape = open(fillHoles(close(candidate, w, h, 5), w, h), w, h, k);
-  const moduleAuto = removeSmallComponents(candidate.map((v, i) => (v && arrayShape[i] ? 1 : 0)), w, h, minPx);
+  // 모듈 면적(하한)은 메운 틈을 빼고 실제 모듈 색 픽셀만 센다.
+  const kept = removeSmallComponents(candidate.map((v, i) => (v && arrayShape[i] ? 1 : 0)), w, h, minPx);
+  const moduleAuto = kept.map((v, i) => (v && rawPx[i] ? 1 : 0));
   // 어레이 외곽: 모듈 사이 틈만 메운다(바깥으로 넓히지 않는다: 넓히면 옆 그림자까지 덮는다).
   // 자동 판정 끄기: 모듈·어레이를 모두 비워, 사람이 그린 어레이만 남긴다.
   const module = autoOff ? new Uint8Array(w * h) : moduleAuto;

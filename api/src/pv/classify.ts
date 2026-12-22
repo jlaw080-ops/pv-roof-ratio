@@ -16,7 +16,8 @@ export interface PvParams {
 export const DEFAULT_PARAMS: PvParams = {
   blueMinusRed: 8,
   greenMinusRed: 8,
-  brightnessMin: 210,
+  // 모듈 칸은 R+G+B 약 210~310이고 칸 사이 격자선은 더 어둡다(수색로 300 영상). 210이면 어두운 칸이 대거 빠져 180으로 낮췄다.
+  brightnessMin: 180,
   brightnessMax: 420,
   minBlobM2: 8, // 모듈 약 4장. 더 작은 덩어리는 옥상 가장자리 그늘 등 오검출이 대부분이었다.
   shadowBrightnessMax: 190,
