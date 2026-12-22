@@ -80,7 +80,7 @@ export function arrayOutlinesLonLat(
 ): Record<string, LonLat[][]> {
   const out: Record<string, LonLat[][]> = {};
   const round = (v: number) => Math.round(v * 1e7) / 1e7;
-  for (const [owner, rings] of ownerOutlines(arrayOwner, geo.width, geo.height)) {
+  for (const [owner, rings] of ownerOutlines(arrayOwner, geo.width, geo.height, 1.5)) {
     const id = items[owner - 1].id;
     const [ox, oy] = state.offsets[id] ?? [0, 0];
     const dx = state.globalOffset[0] + ox;
