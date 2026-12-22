@@ -11,6 +11,7 @@ function copy(s: AdjustState): AdjustState {
   for (const [k, v] of Object.entries(s.offsets)) offsets[k] = [v[0], v[1]];
   const c: AdjustState = { sensitivity: s.sensitivity, globalOffset: [s.globalOffset[0], s.globalOffset[1]], offsets, excludedIds: [...s.excludedIds] };
   if (s.manualArrays?.length) c.manualArrays = s.manualArrays.map(copyManual);
+  if (s.autoOff) c.autoOff = true;
   return c;
 }
 
@@ -103,4 +104,12 @@ export function partlyOffImageIds(
     if (ring.some(([x, y]) => x < 0 || y < 0 || x > geo.width || y > geo.height)) out.push(r.id);
   }
   return out;
+}
+
+/** 자동 판정 전체 끄기/켜기. */
+export function setAutoOff(s: AdjustState, off: boolean): AdjustState {
+  const c = copy(s);
+  if (off) c.autoOff = true;
+  else delete c.autoOff;
+  return c;
 }

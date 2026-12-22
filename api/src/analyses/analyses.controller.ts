@@ -59,7 +59,8 @@ function parseState(body: unknown): AdjustState {
     Object.values(body.offsets).every(isPair) &&
     Array.isArray(body.excludedIds) &&
     body.excludedIds.every((x) => typeof x === 'string') &&
-    (body.manualArrays === undefined || isManualArrays(body.manualArrays));
+    (body.manualArrays === undefined || isManualArrays(body.manualArrays)) &&
+    (body.autoOff === undefined || typeof body.autoOff === 'boolean');
   if (!ok) throw new BadRequestException(BAD_STATE_MESSAGE);
   const s = body as unknown as AdjustState;
   return {
@@ -75,6 +76,7 @@ function parseState(body: unknown): AdjustState {
         })),
       }
       : {}),
+    ...(s.autoOff ? { autoOff: true } : {}),
   };
 }
 

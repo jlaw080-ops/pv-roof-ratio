@@ -19,6 +19,8 @@ export interface AdjustState {
   sensitivity: number; globalOffset: Pt; offsets: Record<string, Pt>; excludedIds: string[];
   /** 카카오 위성지도를 보고 사람이 직접 그린 어레이(경위도, 바닥 윤곽 기준 자리). 예전 기록은 없다. */
   manualArrays?: ManualArray[];
+  /** 켜면 자동 판정(모듈·어레이)을 모두 빼고, 사람이 그린 어레이만 센다. */
+  autoOff?: boolean;
 }
 export interface ManualArray {
   ring: LonLat[];

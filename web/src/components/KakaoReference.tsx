@@ -51,6 +51,8 @@ interface ManualProps {
   onAdd: (ring: LonLat[], kind: 'add' | 'erase' | 'detect') => void;
   onRemove: (index: number) => void;
   recalculating: boolean;
+  autoOff?: boolean;
+  onAutoOff?: (off: boolean) => void;
 }
 
 export default function KakaoReference({ view, manual }: { view: RefView; manual?: ManualProps }) {
@@ -291,6 +293,15 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('detect')}>태양광 찾을 범위 지정</button>
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('add')}>어레이 직접 그리기</button>
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('erase')}>오인식 지우기</button>
+            {manual.onAutoOff && (
+              <button type="button" className={manual.autoOff ? 'secondary active' : 'secondary'}
+                onClick={() => {
+                  if (manual.autoOff) manual.onAutoOff?.(false);
+                  else if (window.confirm('자동으로 찾은 태양광(모듈·어레이)을 모두 빼고, 직접 그린 어레이만 셀까요? 언제든 다시 켤 수 있습니다.')) manual.onAutoOff?.(true);
+                }}>
+                {manual.autoOff ? '자동 판정 되살리기' : '자동 판정 모두 지우기'}
+              </button>
+            )}
             {manualArrays.length > 0 && (
               <>
                 <button type="button" className="secondary" onClick={() => manual.onRemove(manualArrays.length - 1)}>마지막 도형 되돌리기</button>
@@ -316,6 +327,9 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
       </div>
       {drawing && <p className="small-notice">{drawing === 'erase' ? ERASE_HELP : drawing === 'detect' ? DETECT_HELP : DRAW_HELP}</p>}
       {deleting && <p className="small-notice">{DELETE_HELP}</p>}
+      {manual?.autoOff && (
+        <p className="small-notice"><strong>자동 판정을 모두 지운 상태입니다.</strong> 어레이 면적에는 직접 그린 어레이만 들어갑니다.</p>
+      )}
       {manual && manualArrays.length > 0 && (
         <div className="kakao-ref__summary">
           {addCount > 0 && (

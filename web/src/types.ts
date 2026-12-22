@@ -47,6 +47,8 @@ export interface AdjustState {
   sensitivity: number; globalOffset: Pt; offsets: Record<string, Pt>; excludedIds: string[];
   /** 카카오 위성지도를 보고 직접 그린 어레이(경위도). 예전 기록은 없다. */
   manualArrays?: ManualArray[];
+  /** 켜면 자동 판정을 모두 빼고 직접 그린 어레이만 센다. */
+  autoOff?: boolean;
 }
 export interface ManualArray {
   ring: LonLat[];

@@ -321,6 +321,22 @@ describe('AnalysesController', () => {
     expect(er.body.totals.arrayAreaM2).toBeCloseTo(15, 5);
   });
 
+  it('자동 판정 끄기: 자동 모듈·어레이는 모두 빠지고 직접 그린 어레이만 센다(다시 켜면 돌아온다)', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: '테스트 주소', buildings: [bld('a', 100)] }).expect(201);
+    const ll = (pts: Pt[]) => pts.map(([x, y]) => globalPxToLonLat([X0 + x, Y0 + y], ZOOM));
+    const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+    const drawn = { ring: ll([[3, 3], [7, 3], [7, 11], [3, 11]]) };
+    const off = await request(server).post(`/api/analyses/${res.body.id}/run`)
+      .send({ ...base, autoOff: true, manualArrays: [drawn] }).expect(200);
+    expect(off.body.totals.moduleAreaM2).toBe(0);
+    expect(off.body.totals.arrayAreaM2).toBeCloseTo(32, 5);
+    expect(off.body.state.autoOff).toBe(true);
+    const on = await request(server).post(`/api/analyses/${res.body.id}/run`).send(base).expect(200);
+    expect(on.body.totals.arrayAreaM2).toBeCloseTo(25, 5);
+    expect(on.body.state.autoOff).toBeUndefined();
+    await request(server).post(`/api/analyses/${res.body.id}/run`).send({ ...base, autoOff: 'yes' }).expect(400);
+  });
+
   it('malformed JSON still answers with only { message }', async () => {
     const res = await request(server)
       .post('/api/analyses')

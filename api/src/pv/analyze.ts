@@ -33,7 +33,7 @@ export interface Totals { denominatorM2: number; moduleAreaM2: number; arrayArea
 const ARRAY_MIN_WIDTH_M = 1.6;
 
 export function analyzeBuildings(
-  img: RgbImage, items: AnalyzeItem[], mPerPx: number, p: PvParams,
+  img: RgbImage, items: AnalyzeItem[], mPerPx: number, p: PvParams, autoOff = false,
 ): { metrics: BuildingMetrics[]; totals: Totals; moduleMask: Uint8Array; arrayMask: Uint8Array; manualMask: Uint8Array; erasedMask: Uint8Array; arrayOwner: Int32Array } {
   const { width: w, height: h } = img;
   const raw = classifyModules(img, p);
@@ -44,9 +44,11 @@ export function analyzeBuildings(
   // 삐져나온 돌기를 지운 뒤, 그 안의 모듈 픽셀만 남긴다.
   const k = Math.max(3, 2 * Math.round(ARRAY_MIN_WIDTH_M / mPerPx / 2) + 1);
   const arrayShape = open(fillHoles(close(candidate, w, h, 5), w, h), w, h, k);
-  const module = removeSmallComponents(candidate.map((v, i) => (v && arrayShape[i] ? 1 : 0)), w, h, minPx);
+  const moduleAuto = removeSmallComponents(candidate.map((v, i) => (v && arrayShape[i] ? 1 : 0)), w, h, minPx);
   // 어레이 외곽: 모듈 사이 틈만 메운다(바깥으로 넓히지 않는다: 넓히면 옆 그림자까지 덮는다).
-  const array = fillHoles(close(module, w, h, 5), w, h);
+  // 자동 판정 끄기: 모듈·어레이를 모두 비워, 사람이 그린 어레이만 남긴다.
+  const module = autoOff ? new Uint8Array(w * h) : moduleAuto;
+  const array = autoOff ? module : fillHoles(close(module, w, h, 5), w, h);
   const shadow = shadowMask(img, p);
   const a2 = mPerPx * mPerPx;
 

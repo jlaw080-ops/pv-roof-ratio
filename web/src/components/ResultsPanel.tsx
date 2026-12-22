@@ -30,6 +30,7 @@ export default function ResultsPanel({ view, excludedIds, offImageIds, sensitivi
         <p className="muted">
           분모 합 {m2(t.denominatorM2)} · 어레이 외곽 면적 {m2(t.arrayAreaM2)}
           {(t.manualAreaM2 ?? 0) > 0 && <> (그중 직접 그림 {m2(t.manualAreaM2)})</>}
+          {view.state?.autoOff && <> · 자동 판정 끔(직접 그린 것만)</>}
           {(t.detectAreaM2 ?? 0) > 0 && <> (그중 찾을 범위에서 찾음 {m2(t.detectAreaM2 ?? 0)}, 분모 제외)</>}
           {(t.erasedAreaM2 ?? 0) > 0 && <> (오인식 지움 −{m2(t.erasedAreaM2)})</>} · 모듈 픽셀 면적 {m2(t.moduleAreaM2)}
         </p>

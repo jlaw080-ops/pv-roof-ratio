@@ -252,7 +252,7 @@ export class AnalysesService {
       if (m.kind !== 'detect') return;
       items.push({ id: `detect:${i}`, ringPx: toPx(m), denominatorM2: 0, detect: true, manualPx: loose('add'), erasePx: loose('erase') });
     });
-    const { metrics, totals, moduleMask, arrayMask, manualMask, erasedMask, arrayOwner } = analyzeBuildings(image, items, geo.mPerPx, params);
+    const { metrics, totals, moduleMask, arrayMask, manualMask, erasedMask, arrayOwner } = analyzeBuildings(image, items, geo.mPerPx, params, state.autoOff === true);
     const byId = new Map(metrics.map((m) => [m.id, m]));
     const detectResults = metrics
       .filter((m) => m.id.startsWith('detect:'))

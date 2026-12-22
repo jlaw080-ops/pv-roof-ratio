@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addManualArray, dragAll, dragBuilding, offsetsEqual, partlyOffImageIds, removeManualArray, resetOffsets, setSensitivity, toggleExcluded } from '../adjust';
+import { addManualArray, dragAll, dragBuilding, offsetsEqual, partlyOffImageIds, removeManualArray, resetOffsets, setSensitivity, toggleExcluded, setAutoOff } from '../adjust';
 import { ApiError, apiUrl, getAnalysis, runAnalysis, xlsxUrl } from '../api';
 import { NOT_VISIBLE_LABEL } from '../format';
 import { analysisHash } from '../route';
@@ -127,6 +127,12 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
     void submit(next);
   }
 
+  function onAutoOff(off: boolean) {
+    const next = setAutoOff(stateRef.current, off);
+    updateState(next);
+    void submit(next);
+  }
+
   function onRemoveManual(index: number) {
     const next = removeManualArray(stateRef.current, index);
     updateState(next);
@@ -236,7 +242,7 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
         <p className="notice-box">{view.notice}</p>
         <KakaoReference
           view={view}
-          manual={{ arrays: state.manualArrays ?? [], onAdd: onAddManual, onRemove: onRemoveManual, recalculating: inFlight > 0 }}
+          manual={{ arrays: state.manualArrays ?? [], onAdd: onAddManual, onRemove: onRemoveManual, recalculating: inFlight > 0, autoOff: state.autoOff === true, onAutoOff }}
         />
       </div>
       <aside className="analysis__side">
