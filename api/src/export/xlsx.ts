@@ -36,7 +36,8 @@ export async function buildWorkbook(v: AnalysisView): Promise<Buffer> {
   add('그중 직접 그린 어레이 면적(㎡)', t.manualAreaM2, AREA_FMT);
   add('어레이 외곽 비율(대표값)', t.ratioArray, PCT_FMT);
   add('지우기 영역으로 뺀 자동 판정 어레이 면적(㎡)', t.erasedAreaM2, AREA_FMT);
-  if (t.manualAreaM2 > 0 || t.erasedAreaM2 > 0) add('직접 그리기·지우기 출처', MANUAL_SOURCE);
+  if ((t.detectAreaM2 ?? 0) > 0) add('찾을 범위에서 찾은 어레이 면적(㎡, 위 합계에 포함·분모 제외)', t.detectAreaM2, AREA_FMT);
+  if (t.manualAreaM2 > 0 || t.erasedAreaM2 > 0 || (t.detectAreaM2 ?? 0) > 0) add('직접 그리기·지우기 출처', MANUAL_SOURCE);
   add('청색−적색 기준', p.blueMinusRed);
   add('녹색−적색 기준', p.greenMinusRed);
   add('밝기 하한', p.brightnessMin);

@@ -33,6 +33,11 @@ const ERASE_STYLE: kakao.maps.PolygonOptions = {
   strokeWeight: 2, strokeStyle: 'dash', strokeColor: '#111111', strokeOpacity: 1, fillColor: '#000000', fillOpacity: 0.35, zIndex: 3,
 };
 const ERASE_OUTSIDE_STYLE: kakao.maps.PolygonOptions = { ...ERASE_STYLE, strokeColor: '#7a8aa0', fillColor: '#7a8aa0' };
+const DETECT_STYLE: kakao.maps.PolygonOptions = {
+  strokeWeight: 2.5, strokeStyle: 'shortdash', strokeColor: '#2ee66b', strokeOpacity: 1, fillColor: '#2ee66b', fillOpacity: 0.08, zIndex: 2,
+};
+const DETECT_HELP =
+  '태양광이 있을 만한 범위(동 하나나 단지 일부)를 대략 클릭해 둘러싸세요. 건물 윤곽이 어긋나도 이 범위 안에서는 브이월드 영상으로 태양광을 찾아 어레이 면적에 더합니다(분모에는 넣지 않음). 브이월드 영상이 준공 전이면 찾을 수 없습니다.';
 const DRAFT_LINE: kakao.maps.PolylineOptions = { strokeWeight: 2, strokeColor: '#00e5ff', strokeOpacity: 1, zIndex: 5 };
 const DRAFT_FILL: kakao.maps.PolygonOptions = {
   strokeWeight: 0, strokeOpacity: 0, fillColor: '#00e5ff', fillOpacity: 0.25, zIndex: 4,
@@ -43,7 +48,7 @@ type RefView = Pick<AnalysisView, 'geo' | 'buildings' | 'pvOutlines' | 'totals' 
 /** 직접 그리기를 쓰지 않는 화면에서는 manual을 넘기지 않는다. */
 interface ManualProps {
   arrays: ManualArray[];
-  onAdd: (ring: LonLat[], kind: 'add' | 'erase') => void;
+  onAdd: (ring: LonLat[], kind: 'add' | 'erase' | 'detect') => void;
   onRemove: (index: number) => void;
   recalculating: boolean;
 }
@@ -73,7 +78,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
   const [failed, setFailed] = useState(false);
   const [showPv, setShowPv] = useState(true);
   // 그리는 중이면 무엇을 그리는지(더하기 / 지우기), 아니면 null.
-  const [drawing, setDrawing] = useState<'add' | 'erase' | null>(null);
+  const [drawing, setDrawing] = useState<'add' | 'erase' | 'detect' | null>(null);
   // 그린 도형을 클릭해서 없애는 모드. 이 모드에서만 도형 클릭으로 지운다(실수로 지우지 않게).
   const [deleting, setDeleting] = useState(false);
   const [draft, setDraft] = useState<LonLat[]>([]);
@@ -210,7 +215,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
       if (cancelled) return;
       arrays.forEach((m, i) => {
         const erase = m.kind === 'erase';
-        const style = erase
+        const style = m.kind === 'detect' ? DETECT_STYLE : erase
           ? (ids[i] === null ? ERASE_OUTSIDE_STYLE : ERASE_STYLE)
           : (ids[i] === null ? MANUAL_OUTSIDE_STYLE : MANUAL_STYLE);
         const poly = new k.maps.Polygon({ map, path: m.ring.map(([x, y]) => new k.maps.LatLng(y, x)), ...style });
@@ -241,7 +246,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
     loadKakao().then((k) => {
       if (cancelled) return;
       const path = pts.map(([x, y]) => new k.maps.LatLng(y, x));
-      const color = drawingRef.current === 'erase' ? '#ff9f1a' : '#00e5ff';
+      const color = drawingRef.current === 'erase' ? '#ff9f1a' : drawingRef.current === 'detect' ? '#2ee66b' : '#00e5ff';
       if (pts.length >= 3) overlays.push(new k.maps.Polygon({ map, path, ...DRAFT_FILL, fillColor: color }));
       overlays.push(new k.maps.Polyline({ map, path: pts.length >= 3 ? [...path, path[0]] : path, ...DRAFT_LINE, strokeColor: color }));
     }).catch(() => undefined);
@@ -256,7 +261,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
     mapRef.current?.setCursor(drawing ? 'crosshair' : deleting ? 'pointer' : '');
   }, [drawing, deleting, ready]);
 
-  function startDrawing(kind: 'add' | 'erase') {
+  function startDrawing(kind: 'add' | 'erase' | 'detect') {
     setDraft([]);
     setDrawing(kind);
   }
@@ -269,8 +274,9 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
 
   if (failed) return <p className="error">{LOAD_FAIL}</p>;
   const missingPv = pvRings.length === 0 && view.totals.arrayAreaM2 > 0;
-  const addCount = manualArrays.filter((m) => m.kind !== 'erase').length;
-  const eraseCount = manualArrays.length - addCount;
+  const addCount = manualArrays.filter((m) => (m.kind ?? 'add') === 'add').length;
+  const eraseCount = manualArrays.filter((m) => m.kind === 'erase').length;
+  const detectCount = manualArrays.filter((m) => m.kind === 'detect').length;
   const addedBy = view.results.filter((r) => (r.manualAreaM2 ?? 0) > 0);
   const erasedBy = view.results.filter((r) => (r.erasedAreaM2 ?? 0) > 0);
   return (
@@ -282,6 +288,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
         </label>
         {manual && !drawing && !deleting && (
           <>
+            <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('detect')}>태양광 찾을 범위 지정</button>
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('add')}>어레이 직접 그리기</button>
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('erase')}>오인식 지우기</button>
             {manualArrays.length > 0 && (
@@ -300,14 +307,14 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
         )}
         {manual && drawing && (
           <>
-            <span className="kakao-ref__mode">{drawing === 'erase' ? '지우기 영역 그리는 중' : '어레이 그리는 중'}</span>
+            <span className="kakao-ref__mode">{drawing === 'erase' ? '지우기 영역 그리는 중' : drawing === 'detect' ? '찾을 범위 그리는 중' : '어레이 그리는 중'}</span>
             <button type="button" disabled={draft.length < 3} onClick={finishDraft}>도형 완성 ({draft.length}점)</button>
             <button type="button" className="secondary" disabled={draft.length === 0} onClick={() => setDraft((d) => d.slice(0, -1))}>마지막 점 취소</button>
             <button type="button" className="secondary active" onClick={stopDrawing}>그리기 끝</button>
           </>
         )}
       </div>
-      {drawing && <p className="small-notice">{drawing === 'erase' ? ERASE_HELP : DRAW_HELP}</p>}
+      {drawing && <p className="small-notice">{drawing === 'erase' ? ERASE_HELP : drawing === 'detect' ? DETECT_HELP : DRAW_HELP}</p>}
       {deleting && <p className="small-notice">{DELETE_HELP}</p>}
       {manual && manualArrays.length > 0 && (
         <div className="kakao-ref__summary">
@@ -316,6 +323,13 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
               <span className="kakao-ref__swatch kakao-ref__swatch--manual" aria-hidden="true" />{' '}
               <strong>직접 그린 어레이 {addCount}개 · 더해진 면적 {m2(view.totals.manualAreaM2 ?? 0)}</strong>
               {addedBy.length > 0 && <span className="muted"> ({addedBy.map((r) => `${r.name} +${m2(r.manualAreaM2)}`).join(', ')})</span>}
+            </span>
+          )}
+          {detectCount > 0 && (
+            <span>
+              <span className="kakao-ref__swatch kakao-ref__swatch--detect" aria-hidden="true" />{' '}
+              <strong>찾을 범위 {detectCount}개 · 범위에서 찾은 어레이 {m2(view.totals.detectAreaM2 ?? 0)}</strong>
+              <span className="muted"> (건물 윤곽 밖에서 찾은 것만, 분모 제외)</span>
             </span>
           )}
           {eraseCount > 0 && (

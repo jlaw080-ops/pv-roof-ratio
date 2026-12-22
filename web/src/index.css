@@ -128,3 +128,5 @@ input[type='search'] { font: inherit; flex: 1; min-width: 0; padding: 7px 10px; 
 .batch__name { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .batch__name input { flex: 1; max-width: 360px; }
 .batch .small { font-size: 0.8rem; }
+
+.kakao-ref__swatch--detect { background: transparent; border: 2px dashed #2ee66b; }

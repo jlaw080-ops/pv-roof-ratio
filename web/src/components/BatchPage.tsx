@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, batchXlsxUrl, createAnalysis, geocode, getBatch, getBuildings, getRegistry, saveBatchItem } from '../api';
-import { FLAG_LABELS, runOne, type Batch, type BatchItem } from '../batch';
+import { ApiError, batchXlsxUrl, createAnalysis, geocode, getAnalysis, getBatch, getBuildings, getRegistry, saveBatchItem } from '../api';
+import { FLAG_LABELS, refreshFromView, runOne, type Batch, type BatchItem } from '../batch';
 import { m2, pct } from '../format';
 import { analysisHash } from '../route';
 
@@ -47,6 +47,19 @@ export default function BatchPage({ id }: { id: string }) {
     } catch (e) {
       if (alive.current) setSaveError(`결과를 저장하지 못했습니다: ${messageOf(e)}`);
     }
+  }
+
+  /** 확인 표시할 때 분석 화면에서 고친 결과(찾을 범위·그리기·지우기)를 다시 읽어 비율을 새로 적는다. */
+  async function markReviewed(i: number, x: BatchItem, reviewed: boolean) {
+    let next: BatchItem = { ...x, reviewed };
+    if (reviewed && x.analysisId) {
+      try {
+        next = { ...refreshFromView(x, await getAnalysis(x.analysisId)), reviewed };
+      } catch {
+        // 못 읽어도 확인 표시는 남긴다
+      }
+    }
+    await save(i, next);
   }
 
   async function start() {
@@ -116,7 +129,7 @@ export default function BatchPage({ id }: { id: string }) {
           {running && <span className="progress"> 분석 중… 이 창을 열어 두세요(닫으면 멈추고, 다시 열어 이어서 할 수 있습니다).</span>}
         </p>
         <p className="small-notice">
-          자동 결과입니다. 단지 이름을 눌러 분석 화면에서 동 선택·윤곽·오인식·누락을 확인하고 ‘확인’에 표시하세요.
+          자동 결과입니다. 단지 이름을 눌러 분석 화면에서 동 선택·윤곽·오인식·누락을 확인하고 ‘확인’에 표시하세요. 윤곽이 어긋난 단지는 카카오 지도에서 ‘태양광 찾을 범위 지정’으로 범위를 그리면 되고, ‘확인’을 누를 때 고친 결과가 목록에 다시 반영됩니다.
           최근 준공 단지는 항공영상이 준공 전에 찍혔을 수 있어 비율이 낮게 나올 수 있습니다.
         </p>
         {saveError && <p className="error">{saveError}</p>}
@@ -161,7 +174,7 @@ export default function BatchPage({ id }: { id: string }) {
                         type="checkbox"
                         aria-label={`${x.name} 확인`}
                         checked={x.reviewed === true}
-                        onChange={(e) => void save(i, { ...x, reviewed: e.target.checked })}
+                        onChange={(e) => void markReviewed(i, x, e.target.checked)}
                       />
                     )}
                   </td>

@@ -82,7 +82,7 @@ export class RegistryController {
       throw new BadRequestException('items가 올바르지 않습니다.');
     }
     if (!Array.isArray(items) || items.length === 0 || items.length > 15) throw new BadRequestException('items는 1~25개여야 합니다.');
-    const out: Array<Record<string, unknown>> = new Array(items.length);
+    const out: Array<Record<string, unknown>> = Array.from({ length: items.length });
     let next = 0;
     const worker = async () => {
       while (next < items.length) {

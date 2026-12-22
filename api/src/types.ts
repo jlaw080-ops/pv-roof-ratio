@@ -22,8 +22,8 @@ export interface AdjustState {
 }
 export interface ManualArray {
   ring: LonLat[];
-  /** 'erase'면 그 안의 자동 판정을 지우는 영역, 없거나 'add'면 어레이를 더하는 도형. */
-  kind?: 'add' | 'erase';
+  /** 'erase'면 그 안의 자동 판정을 지우는 영역, 'detect'면 윤곽 대신 그 안에서 태양광을 찾을 범위, 없거나 'add'면 어레이를 더하는 도형. */
+  kind?: 'add' | 'erase' | 'detect';
 }
 export interface BuildingResult extends BuildingMetrics {
   name: string; denominatorM2: number; denominatorSource: 'official' | 'footprint'; included: boolean;
@@ -43,6 +43,7 @@ export interface AnalysisView {
    * 바닥 윤곽 기준의 지도(카카오 참고 지도) 위에 겹쳐 볼 수 있다. 예전 기록은 빈 값이다.
    */
   pvOutlines: Record<string, LonLat[][]>;
+  detectResults: DetectResult[];
   /** state.manualArrays와 같은 순서로, 각 도형이 속한 동 id(어느 동 윤곽에도 안 들면 null). */
   manualAssignedIds: Array<string | null>;
   notice: string; disclaimer: string;                          // Global Constraints의 두 문구
@@ -54,3 +55,5 @@ export interface ImageCheck {
   uncertainIds: string[];
 }
 export interface AnalysisSummary { id: string; createdAt: string; address: string; ratioArray: number | null }
+
+export interface DetectResult { index: number; areaM2: number; moduleAreaM2: number; arrayAreaM2: number }

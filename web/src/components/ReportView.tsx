@@ -85,6 +85,9 @@ function Report({ view }: { view: AnalysisView }) {
               <tr><th>주소</th><td>{view.address}</td></tr>
               <tr><th>분석일</th><td>{seoulDate(view.createdAt)}</td></tr>
               <tr><th>어레이 외곽 기준</th><td><strong>{pct(t.ratioArray)}</strong> ({m2(t.arrayAreaM2)})</td></tr>
+              {(t.detectAreaM2 ?? 0) > 0 && (
+                <tr><th>그중 찾을 범위에서 찾은 면적</th><td>{m2(t.detectAreaM2 ?? 0)} — 사람이 범위만 지정, 판정은 브이월드 영상(분모 제외)</td></tr>
+              )}
               {(t.manualAreaM2 ?? 0) > 0 && (
                 <tr><th>그중 직접 그린 면적</th><td>{m2(t.manualAreaM2)} — {MANUAL_SOURCE}</td></tr>
               )}

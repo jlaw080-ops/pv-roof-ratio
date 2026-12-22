@@ -97,6 +97,7 @@ export function arrayOutlinesLonLat(
 export function assignManualArrays(manual: ManualArray[], buildings: Building[], geo: GeoImage): Array<string | null> {
   const footprints = buildings.map((b) => ({ id: b.id, px: b.ring.map((p) => lonLatToImagePx(p, geo)) }));
   return manual.map((m) => {
+    if (m.kind === 'detect') return null; // 찾을 범위는 동에 붙이지 않는다
     const c = ringCentroid(m.ring.map((p) => lonLatToImagePx(p, geo)));
     return footprints.find((f) => pointInRing(c, f.px))?.id ?? null;
   });
@@ -223,7 +224,8 @@ export class AnalysesService {
 
     // 직접 그린 어레이는 바닥 윤곽 자리(카카오 지도 기준)에 있으므로, 그 동의 윤곽 이동만큼 옮겨 옥상 위에 놓는다.
     const manual = state.manualArrays ?? [];
-    const assigned = assignManualArrays(manual, buildings, geo);
+    // 제외한 동에는 붙이지 않는다: 그 자리 도형은 찾을 범위가 있으면 범위에서 쓴다.
+    const assigned = assignManualArrays(manual, buildings.filter((b) => !excluded.has(b.id)), geo);
     const manualPxOf = (id: string, kind: 'add' | 'erase'): Pt[][] => {
       const [ox, oy] = state.offsets[id] ?? [0, 0];
       const dx = state.globalOffset[0] + ox;
@@ -238,8 +240,23 @@ export class AnalysesService {
     const items: AnalyzeItem[] = buildingsPx
       .filter((b) => !excluded.has(b.id))
       .map((b) => ({ id: b.id, ringPx: b.ringPx, denominatorM2: denoms.get(b.id)!.denominatorM2, manualPx: manualPxOf(b.id, 'add'), erasePx: manualPxOf(b.id, 'erase') }));
+    // 찾을 범위: 카카오 지도(바닥 기준)에 그렸으므로 전체 이동만 반영해 영상 위에 놓는다.
+    // 어느 동에도 붙지 않은 더하기·지우기 도형은 범위 안에서 쓴다.
+    const [gx, gy] = state.globalOffset;
+    const toPx = (m: ManualArray): Pt[] => m.ring.map((p) => {
+      const [x, y] = lonLatToImagePx(p, geo);
+      return [x + gx, y + gy] as Pt;
+    });
+    const loose = (kind: 'add' | 'erase') => manual.filter((m, i) => assigned[i] === null && (m.kind ?? 'add') === kind).map(toPx);
+    manual.forEach((m, i) => {
+      if (m.kind !== 'detect') return;
+      items.push({ id: `detect:${i}`, ringPx: toPx(m), denominatorM2: 0, detect: true, manualPx: loose('add'), erasePx: loose('erase') });
+    });
     const { metrics, totals, moduleMask, arrayMask, manualMask, erasedMask, arrayOwner } = analyzeBuildings(image, items, geo.mPerPx, params);
     const byId = new Map(metrics.map((m) => [m.id, m]));
+    const detectResults = metrics
+      .filter((m) => m.id.startsWith('detect:'))
+      .map((m) => ({ index: Number(m.id.slice(7)), areaM2: m.roofAreaM2, moduleAreaM2: m.moduleAreaM2, arrayAreaM2: m.arrayAreaM2 }));
 
     const results: BuildingResult[] = buildings.map((b) => {
       const d = denoms.get(b.id)!;
@@ -256,7 +273,7 @@ export class AnalysesService {
 
     const maskPng = await encodeMask(moduleMask, arrayMask, manualMask, erasedMask, image.width, image.height);
     const pvOutlines = arrayOutlinesLonLat(arrayOwner, items, geo, state);
-    return { result: { params, results, totals, pvOutlines }, maskPng };
+    return { result: { params, results, totals, pvOutlines, detectResults }, maskPng };
   }
 
   private view(row: AnalysisRow, maskPng: Buffer): AnalysisView {
@@ -272,11 +289,12 @@ export class AnalysesService {
       buildings: row.buildings.map((b) => ({ ...b, ringPx: ringPxOf(b, row.geo, row.state) })),
       // 예전 기록에는 직접 그린 면적이 없으므로 0으로 채운다.
       results: row.result.results.map((r) => ({ ...r, manualAreaM2: r.manualAreaM2 ?? 0, erasedAreaM2: r.erasedAreaM2 ?? 0 })),
-      totals: { ...row.result.totals, manualAreaM2: row.result.totals.manualAreaM2 ?? 0, erasedAreaM2: row.result.totals.erasedAreaM2 ?? 0 },
+      totals: { ...row.result.totals, manualAreaM2: row.result.totals.manualAreaM2 ?? 0, erasedAreaM2: row.result.totals.erasedAreaM2 ?? 0, detectAreaM2: row.result.totals.detectAreaM2 ?? 0 },
+      detectResults: row.result.detectResults ?? [],
       autoOffsets: row.result.autoOffsets ?? {},
       imageCheck: row.result.imageCheck ?? { notVisibleIds: [], uncertainIds: [] },
       pvOutlines: row.result.pvOutlines ?? {},
-      manualAssignedIds: assignManualArrays(row.state.manualArrays ?? [], row.buildings, row.geo),
+      manualAssignedIds: assignManualArrays(row.state.manualArrays ?? [], row.buildings.filter((b) => !row.state.excludedIds.includes(b.id)), row.geo),
       notice: NOTICE,
       disclaimer: DISCLAIMER,
     };

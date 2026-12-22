@@ -212,3 +212,22 @@ export async function runOne(item: BatchItem, deps: RunDeps): Promise<BatchItem>
     return { ...base, status: 'failed', error: e instanceof Error && e.message ? e.message.slice(0, 300) : UNKNOWN };
   }
 }
+
+/**
+ * 사람이 분석 화면에서 고친 결과(찾을 범위·직접 그리기·지우기)를 목록에 다시 적는다.
+ * 검토 표시는 그대로 두고 면적과 비율만 새로 계산한다.
+ */
+export function refreshFromView(item: BatchItem, view: Pick<AnalysisView, 'totals' | 'results'>): BatchItem {
+  const d = pickDenominator(item, view.totals.denominatorM2);
+  return {
+    ...item,
+    ratioArray: view.totals.ratioArray,
+    ratioModule: view.totals.ratioModule,
+    denominatorM2: view.totals.denominatorM2,
+    arrayAreaM2: view.totals.arrayAreaM2,
+    refDenomM2: d.m2,
+    refSource: d.source,
+    ratioRef: d.m2 > 0 ? view.totals.arrayAreaM2 / d.m2 : null,
+    buildingCount: view.results.filter((r) => r.included).length,
+  };
+}

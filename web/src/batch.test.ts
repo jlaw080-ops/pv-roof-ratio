@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeFlags, itemsFromCsv, pickDenominator, parseCsv, runOne, type BatchItem, type RunDeps } from './batch';
+import { computeFlags, itemsFromCsv, pickDenominator, refreshFromView, parseCsv, runOne, type BatchItem, type RunDeps } from './batch';
 import type { AnalysisView, Building } from './types';
 
 const CSV = `\uFEFF시도,시군구,단지명,구역·조합,유형,준공일,세대수,동수,주소,위도,경도,좌표 정밀도,건축면적(㎡),준공일 기준
@@ -98,5 +98,13 @@ describe('pickDenominator', () => {
     expect(pickDenominator({ listedAreaM2: 1000, regAreaM2: 900 }, 800)).toEqual({ m2: 1000, source: 'list' });
     expect(pickDenominator({ listedAreaM2: null, regAreaM2: 900 }, 800)).toEqual({ m2: 900, source: 'registry' });
     expect(pickDenominator({ listedAreaM2: null }, 800)).toEqual({ m2: 800, source: 'outline' });
+  });
+});
+
+describe('refreshFromView', () => {
+  it('recomputes the representative ratio from the edited analysis', () => {
+    const it0 = { listedAreaM2: 10000, reviewed: false } as BatchItem;
+    const v = { totals: { denominatorM2: 8000, moduleAreaM2: 0, arrayAreaM2: 1500, manualAreaM2: 0, erasedAreaM2: 0, ratioModule: 0.1, ratioArray: 0.19 }, results: [] };
+    expect(refreshFromView(it0, v)).toMatchObject({ arrayAreaM2: 1500, refDenomM2: 10000, refSource: 'list', ratioRef: 0.15 });
   });
 });

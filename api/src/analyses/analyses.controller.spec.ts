@@ -295,6 +295,32 @@ describe('AnalysesController', () => {
       .send({ ...base, manualArrays: [{ ring: box, kind: 'cut' }] }).expect(400);
   });
 
+  it('찾을 범위 안에서는 윤곽 없이도 태양광을 찾고, 옥상과 겹친 곳은 두 번 세지 않는다', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: '테스트 주소', buildings: [bld('a', 100)] }).expect(201);
+    const ll = (pts: Pt[]) => pts.map(([x, y]) => globalPxToLonLat([X0 + x, Y0 + y], ZOOM));
+    const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+    const whole = { ring: ll([[0, 0], [20, 0], [20, 20], [0, 20]]), kind: 'detect' };
+    // 동을 빼도(윤곽이 엉뚱한 경우) 범위 안의 어레이 25칸을 찾는다. 분모에는 넣지 않는다.
+    const only = await request(server).post(`/api/analyses/${res.body.id}/run`)
+      .send({ ...base, excludedIds: ['a'], manualArrays: [whole] }).expect(200);
+    expect(only.body.totals.arrayAreaM2).toBeCloseTo(25, 5);
+    expect(only.body.totals.detectAreaM2).toBeCloseTo(25, 5);
+    expect(only.body.totals.denominatorM2).toBe(0);
+    expect(only.body.detectResults).toEqual([expect.objectContaining({ index: 0 })]);
+    expect(only.body.manualAssignedIds).toEqual([null]);
+    expect(Object.keys(only.body.pvOutlines)).toEqual(['detect:0']);
+    // 동도 포함하면 옥상 안의 어레이는 그 동에서 세고, 범위에서는 빼서 합계가 같다.
+    const both = await request(server).post(`/api/analyses/${res.body.id}/run`)
+      .send({ ...base, manualArrays: [whole] }).expect(200);
+    expect(both.body.totals.arrayAreaM2).toBeCloseTo(25, 5);
+    expect(both.body.totals.detectAreaM2).toBeCloseTo(0, 5);
+    // 범위 안, 어느 동에도 안 붙은 지우기 영역은 범위에 적용된다.
+    const erase = { ring: ll([[4, 4], [7, 4], [7, 11], [4, 11]]), kind: 'erase' };
+    const er = await request(server).post(`/api/analyses/${res.body.id}/run`)
+      .send({ ...base, excludedIds: ['a'], manualArrays: [whole, erase] }).expect(200);
+    expect(er.body.totals.arrayAreaM2).toBeCloseTo(15, 5);
+  });
+
   it('malformed JSON still answers with only { message }', async () => {
     const res = await request(server)
       .post('/api/analyses')

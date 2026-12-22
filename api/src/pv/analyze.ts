@@ -10,6 +10,11 @@ export interface AnalyzeItem {
   manualPx?: Pt[][];
   /** 사람이 그린 지우기 영역(같은 좌표). 그 안의 자동 판정 모듈·어레이를 뺀다. 더하기 도형이 우선한다. */
   erasePx?: Pt[][];
+  /**
+   * 사람이 지정한 '태양광 찾을 범위'. 건물 윤곽이 옛것이거나 어긋났을 때, 윤곽 대신 이 범위 안에서 태양광을 찾는다.
+   * 분모에는 넣지 않고, 건물 옥상과 겹치는 곳은 그 동에서 이미 셌으므로 뺀다.
+   */
+  detect?: boolean;
 }
 export interface BuildingMetrics {
   id: string; roofAreaM2: number; moduleAreaM2: number; arrayAreaM2: number;
@@ -19,7 +24,10 @@ export interface BuildingMetrics {
   erasedAreaM2: number;
   ratioModule: number | null; ratioArray: number | null; shadowShare: number | null; lowConfidence: boolean;
 }
-export interface Totals { denominatorM2: number; moduleAreaM2: number; arrayAreaM2: number; manualAreaM2: number; erasedAreaM2: number; ratioModule: number | null; ratioArray: number | null }
+export interface Totals { denominatorM2: number; moduleAreaM2: number; arrayAreaM2: number; manualAreaM2: number; erasedAreaM2: number;
+  /** 찾을 범위에서 찾은 어레이 면적(arrayAreaM2에 이미 들어 있다). */
+  detectAreaM2: number;
+  ratioModule: number | null; ratioArray: number | null }
 
 /** 어레이로 인정하는 최소 폭(m). */
 const ARRAY_MIN_WIDTH_M = 1.6;
@@ -50,10 +58,22 @@ export function analyzeBuildings(
   const manualMask = new Uint8Array(w * h);
   // 지우기 영역 때문에 빠진 자동 판정 어레이 픽셀.
   const erasedMask = new Uint8Array(w * h);
-  const totals: Totals = { denominatorM2: 0, moduleAreaM2: 0, arrayAreaM2: 0, manualAreaM2: 0, erasedAreaM2: 0, ratioModule: null, ratioArray: null };
+  const totals: Totals = { denominatorM2: 0, moduleAreaM2: 0, arrayAreaM2: 0, manualAreaM2: 0, erasedAreaM2: 0, detectAreaM2: 0, ratioModule: null, ratioArray: null };
+
+  // 건물 옥상 픽셀. 찾을 범위가 옥상과 겹치면 그 동에서 이미 셌으므로 범위에서는 빼서 두 번 세지 않는다.
+  let claimed: Uint8Array | null = null;
+  if (items.some((it) => it.detect)) {
+    claimed = new Uint8Array(w * h);
+    for (const it of items) {
+      if (it.detect || it.denominatorM2 <= 0) continue;
+      const r = rasterizePolygon(it.ringPx, w, h);
+      for (let i = 0; i < r.length; i++) if (r[i]) claimed[i] = 1;
+    }
+  }
 
   const metrics = items.map((it, idx): BuildingMetrics => {
     const roof = rasterizePolygon(it.ringPx, w, h);
+    if (it.detect && claimed) for (let i = 0; i < roof.length; i++) if (claimed[i]) roof[i] = 0;
     const manual = unionOf(it.manualPx, w, h);
     const erase = unionOf(it.erasePx, w, h);
     let roofPx = 0, modPx = 0, arrPx = 0, manPx = 0, erPx = 0, shPx = 0;
@@ -72,6 +92,22 @@ export function analyzeBuildings(
     const manualAreaM2 = manPx * a2;
     const erasedAreaM2 = erPx * a2;
     const base = { id: it.id, roofAreaM2: roofPx * a2, moduleAreaM2, arrayAreaM2, manualAreaM2, erasedAreaM2 };
+    if (it.detect) {
+      for (let i = 0; i < roof.length; i++) {
+        if (!roof[i]) continue;
+        const erased = erase?.[i] === 1;
+        if (module[i] && !erased) moduleMask[i] = 1;
+        if (array[i] && !erased) { arrayMask[i] = 1; arrayOwner[i] = idx + 1; }
+        else if (manual?.[i]) manualMask[i] = 1;
+        else if (array[i] && erased) erasedMask[i] = 1;
+      }
+      totals.moduleAreaM2 += moduleAreaM2;
+      totals.arrayAreaM2 += arrayAreaM2;
+      totals.manualAreaM2 += manualAreaM2;
+      totals.erasedAreaM2 += erasedAreaM2;
+      totals.detectAreaM2 += arrayAreaM2;
+      return { ...base, ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: false };
+    }
     if (roofPx === 0 || it.denominatorM2 <= 0) {
       return { ...base, ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: false };
     }
