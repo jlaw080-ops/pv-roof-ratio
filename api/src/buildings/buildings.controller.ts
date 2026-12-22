@@ -5,6 +5,7 @@ import {
   Get,
   Query,
 } from '@nestjs/common';
+import type { LonLat } from '../geo/tile-math.js';
 import type { Building } from '../types.js';
 import {
   VworldClient,
@@ -12,6 +13,7 @@ import {
   bboxIntersect,
   bboxOfRings,
   bboxUnion,
+  markDemolished,
   pickDefaultSelection,
 } from '../vworld/vworld.client.js';
 
@@ -51,9 +53,16 @@ export class BuildingsController {
       let box = bboxAround([lon, lat], radiusM);
       const parcelBox = parcel ? bboxOfRings(parcel.rings, PARCEL_MARGIN_M) : null;
       if (parcelBox) box = bboxIntersect(bboxUnion(box, parcelBox), bboxAround([lon, lat], MAX_REACH_M));
-      const buildings = await this.vworld.getBuildings(box);
+      const [all, current] = await Promise.all([
+        this.vworld.getBuildings(box),
+        // 최신 윤곽을 못 받아도 건물 목록은 그대로 준다.
+        this.vworld.getCurrentRings(box).catch(() => [] as LonLat[][]),
+      ]);
+      const buildings = markDemolished(all, current);
       const defaultSelectedIds =
-        buildings.length > 0 && parcel ? pickDefaultSelection(buildings, parcel.rings) : [];
+        buildings.length > 0 && parcel
+          ? pickDefaultSelection(buildings.filter((b) => !b.likelyDemolished), parcel.rings)
+          : [];
       return { buildings, defaultSelectedIds };
     } catch {
       throw new BadGatewayException(

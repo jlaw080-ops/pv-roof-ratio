@@ -5,6 +5,7 @@ import {
   TileFetchError,
   VworldClient,
   bboxAround,
+  markDemolished,
   pickDefaultSelection,
   toBuilding,
 } from './vworld.client.js';
@@ -239,5 +240,23 @@ describe('VworldClient', () => {
     const err = await new VworldClient('K', 'd', hang as unknown as typeof fetch, 10).getTile(19, 1, 2).catch((e) => e);
     expect(err).toBeInstanceOf(TileFetchError);
     expect(hang).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('markDemolished', () => {
+  const sq = (x: number, y: number, d = 0.0002): [number, number][] => [[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]];
+  const bld = (id: string, ring: [number, number][]) => ({ id, name: id, pnu: null, ring, officialAreaM2: null, source: 'vworld' as const, approvalDate: null });
+
+  it('최신 도로명주소 건물과 겹치지 않는 윤곽만 철거 추정으로 표시한다', () => {
+    const live = bld('live', sq(127, 37.5));
+    const gone = bld('gone', sq(127.001, 37.5));
+    const out = markDemolished([live, gone], [sq(127.00005, 37.50005)]);
+    expect(out.find((b) => b.id === 'live')!.likelyDemolished).toBeUndefined();
+    expect(out.find((b) => b.id === 'gone')!.likelyDemolished).toBe(true);
+  });
+
+  it('최신 윤곽을 하나도 못 받으면 아무것도 표시하지 않는다', () => {
+    const out = markDemolished([bld('a', sq(127, 37.5))], []);
+    expect(out[0]!.likelyDemolished).toBeUndefined();
   });
 });

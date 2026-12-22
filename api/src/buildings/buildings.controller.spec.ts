@@ -30,7 +30,7 @@ describe('BuildingsController', () => {
       .overrideProvider(ENV)
       .useValue(dummyEnv)
       .overrideProvider(VworldClient)
-      .useValue({ getBuildings, getParcelAt })
+      .useValue({ getBuildings, getParcelAt, getCurrentRings: vi.fn().mockResolvedValue([]) })
       .compile();
     app = moduleRef.createNestApplication();
     configureApp(app, ORIGIN);

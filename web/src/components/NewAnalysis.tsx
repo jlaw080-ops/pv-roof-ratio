@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ApiError, createAnalysis, geocode, getBuildings } from '../api';
 import { DISCLAIMER, IMAGERY_NOTICE } from '../notices';
 import { analysisHash } from '../route';
@@ -25,6 +25,15 @@ export default function NewAnalysis() {
   const [drawing, setDrawing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [hideUnselected, setHideUnselected] = useState(false);
+  const [showDemolished, setShowDemolished] = useState(false);
+  // 철거 추정 윤곽은 기본으로 숨긴다(선택한 것은 남긴다).
+  const visible = useMemo(
+    () => (showDemolished ? buildings : buildings.filter((b) => !b.likelyDemolished || selectedIds.includes(b.id))),
+    // 선택이 바뀔 때마다 지도를 다시 그리지 않도록 숨김 대상만 따진다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [buildings, showDemolished],
+  );
+  const demolishedCount = buildings.filter((b) => b.likelyDemolished).length;
   const [moreBusy, setMoreBusy] = useState(false);
   const [moreNote, setMoreNote] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -112,7 +121,7 @@ export default function NewAnalysis() {
       <section className="workspace__map">
         <KakaoMap
           center={center}
-          buildings={buildings}
+          buildings={visible}
           selectedIds={selectedIds}
           onToggle={onToggle}
           drawing={drawing}
@@ -144,10 +153,16 @@ export default function NewAnalysis() {
             선택 안 한 건물(흰 윤곽) 숨기기
           </label>
         )}
+        {searched && demolishedCount > 0 && (
+          <label className="muted">
+            <input type="checkbox" checked={showDemolished} onChange={(e) => setShowDemolished(e.target.checked)} />{' '}
+            철거된 옛 건물로 보이는 윤곽 {demolishedCount}개 보기(최신 도로명주소 건물에 없는 것)
+          </label>
+        )}
         {picking && <p className="muted">빠진 동이 있는 자리를 지도에서 누르세요. 그 주변(약 300m)과 그 자리 필지의 브이월드 건물을 더 불러옵니다.</p>}
         {moreNote && <p className="muted" role="status">{moreNote}</p>}
         {drawing && <p className="muted">지도에서 건물 모서리를 차례로 누르고, 마지막 점에서 오른쪽 버튼을 눌러 마칩니다.</p>}
-        <BuildingList buildings={buildings} selectedIds={selectedIds} onToggle={onToggle} searched={searched} />
+        <BuildingList buildings={visible} selectedIds={selectedIds} onToggle={onToggle} searched={searched} />
         <div className="run-area">
           <button type="button" className="primary" disabled={selectedIds.length === 0 || running} onClick={run}>
             분석 실행

@@ -7,6 +7,7 @@ import {
   FIELD,
   PARCEL_FIELD,
   buildingsUrl,
+  currentBuildingsUrl,
   parcelAtUrl,
   geocodeUrl,
   tileUrl,
@@ -124,6 +125,28 @@ function overlapM2(a: LonLat[], b: LonLat[]): number {
   } catch {
     return 0;
   }
+}
+
+/**
+ * 도로명주소 건물(최신)과 겹치지 않는 윤곽에 likelyDemolished를 붙인다.
+ * 겹침 판단: 서로의 꼭짓점 평균이 상대 안에 있거나, 겹친 넓이가 작은 쪽의 30% 이상.
+ * 최신 윤곽을 하나도 못 받았으면(레이어 오류·빈 지역) 아무것도 표시하지 않는다.
+ */
+export function markDemolished(buildings: Building[], current: LonLat[][]): Building[] {
+  if (current.length === 0) return buildings;
+  const boxes = current.map((r) => bboxOfRings([r])!);
+  return buildings.map((b) => {
+    const bb = bboxOfRings([b.ring])!;
+    const c = vertexMean(b.ring);
+    const bArea = safeArea(b.ring);
+    const alive = current.some((r, i) => {
+      const x = boxes[i]!;
+      if (x.maxLon < bb.minLon || x.minLon > bb.maxLon || x.maxLat < bb.minLat || x.minLat > bb.maxLat) return false;
+      if (pointInRing(c, r) || pointInRing(vertexMean(r), b.ring)) return true;
+      return overlapM2(b.ring, r) >= 0.3 * Math.min(bArea, safeArea(r));
+    });
+    return alive ? b : { ...b, likelyDemolished: true };
+  });
 }
 
 /** 사용승인일 비교용: 빈 값은 가장 최근. */
@@ -268,17 +291,28 @@ export class VworldClient {
   }
 
   async getBuildings(b: Bbox): Promise<Building[]> {
-    const first = await this.getJson(buildingsUrl(b, this.key, this.domain, 1));
+    const features = await this.allFeatures((p) => buildingsUrl(b, this.key, this.domain, p));
+    return features.map(toBuilding).filter((x): x is Building => x !== null);
+  }
+
+  /** 도로명주소 건물 윤곽(외곽 고리들). */
+  async getCurrentRings(b: Bbox): Promise<LonLat[][]> {
+    const features = await this.allFeatures((p) => currentBuildingsUrl(b, this.key, this.domain, p));
+    return features.flatMap((f) => outerRings((f as { geometry?: unknown } | null)?.geometry));
+  }
+
+  private async allFeatures(url: (page: number) => string): Promise<unknown[]> {
+    const first = await this.getJson(url(1));
     const features: unknown[] = [];
     if (first?.status === 'OK') {
       features.push(...(first.result?.featureCollection?.features ?? []));
       const pages = Math.min(Number(first.page?.total ?? 1) || 1, MAX_PAGES);
       for (let p = 2; p <= pages; p++) {
-        const next = await this.getJson(buildingsUrl(b, this.key, this.domain, p));
+        const next = await this.getJson(url(p));
         features.push(...(next?.result?.featureCollection?.features ?? []));
       }
     }
-    return features.map(toBuilding).filter((x): x is Building => x !== null);
+    return features;
   }
 
   /** 주소 → 좌표. 도로명으로 먼저, 없으면 지번으로 찾는다. 카카오 한도와 무관한 대체 경로. */

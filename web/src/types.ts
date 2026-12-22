@@ -41,6 +41,8 @@ export interface Building {
   source: 'vworld' | 'manual';
   /** 사용승인일(useapr_day, 예: "20190201"). 비었으면 null. */
   approvalDate: string | null;
+  /** 최신 도로명주소 건물과 겹치지 않아 철거된 옛 건물로 보이는 윤곽. */
+  likelyDemolished?: boolean;
 }
 
 export interface AdjustState {

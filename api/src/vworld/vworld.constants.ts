@@ -23,6 +23,21 @@ export function tileUrl(z: number, x: number, y: number, key: string): string {
   return `${BASE}/wmts/1.0.0/${key}/Satellite/${z}/${y}/${x}.jpeg`;
 }
 
+/** 도로명주소 건물(LT_C_SPBD). 주소 DB와 함께 갱신되어 철거된 건물이 빠진다. 윤곽 비교용. */
+export function currentBuildingsUrl(
+  bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
+  key: string,
+  domain: string,
+  page: number,
+): string {
+  const box = [bbox.minLon, bbox.minLat, bbox.maxLon, bbox.maxLat].join(',');
+  return (
+    `${BASE}/data?service=data&request=GetFeature&data=LT_C_SPBD` +
+    `&key=${key}&domain=${encodeURIComponent(domain)}` +
+    `&geomFilter=BOX(${box})&crs=EPSG:4326&format=json&size=${PAGE_SIZE}&page=${page}`
+  );
+}
+
 /** 건물 윤곽과 속성. 좌표는 [경도, 위도], 도형은 MultiPolygon. */
 export function buildingsUrl(
   bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
