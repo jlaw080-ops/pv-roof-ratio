@@ -33,6 +33,8 @@ export interface ManualArray {
   ring: LonLat[];
   /** 'erase'면 그 안의 자동 판정을 지우는 영역, 'detect'면 윤곽 대신 그 안에서 태양광을 찾을 범위, 없거나 'add'면 어레이를 더하는 도형. */
   kind?: 'add' | 'erase' | 'detect';
+  /** 어느 동에 붙일지 정해 둔 경우(오인식 클릭 지우기). 없으면 가운데가 든 동에 붙인다. */
+  owner?: string;
 }
 export interface BuildingResult extends BuildingMetrics {
   name: string; denominatorM2: number; denominatorSource: 'official' | 'footprint'; included: boolean;

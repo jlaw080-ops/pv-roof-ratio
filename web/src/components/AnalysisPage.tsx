@@ -121,8 +121,8 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
     void submit(next);
   }
 
-  function onAddManual(ring: LonLat[], kind: 'add' | 'erase' | 'detect') {
-    const next = addManualArray(stateRef.current, ring, kind);
+  function onAddManual(ring: LonLat[], kind: 'add' | 'erase' | 'detect', owner?: string) {
+    const next = addManualArray(stateRef.current, ring, kind, owner);
     updateState(next);
     void submit(next);
   }

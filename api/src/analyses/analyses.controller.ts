@@ -77,6 +77,7 @@ function parseState(body: unknown): AdjustState {
         manualArrays: s.manualArrays.map((m) => ({
           ring: m.ring.map(([x, y]) => [x, y] as [number, number]),
           ...(m.kind === 'erase' || m.kind === 'detect' ? { kind: m.kind } : {}),
+          ...(m.owner && m.kind !== 'detect' ? { owner: m.owner } : {}),
         })),
       }
       : {}),
@@ -97,6 +98,7 @@ function isManualArrays(v: unknown): boolean {
     v.every((m) =>
       isObj(m) &&
       (m.kind === undefined || m.kind === 'add' || m.kind === 'erase' || m.kind === 'detect') &&
+      (m.owner === undefined || (typeof m.owner === 'string' && m.owner.length <= 200)) &&
       Array.isArray(m.ring) &&
       m.ring.length >= 3 &&
       m.ring.length <= MAX_MANUAL_POINTS &&

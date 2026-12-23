@@ -58,6 +58,8 @@ export interface ManualArray {
   ring: LonLat[];
   /** 'erase'면 그 안의 자동 판정을 지우는 영역, 없거나 'add'면 어레이를 더하는 도형. */
   kind?: 'add' | 'erase' | 'detect';
+  /** 붙일 동을 정해 둔 경우(오인식 클릭 지우기). */
+  owner?: string;
 }
 export interface BuildingResult extends BuildingMetrics {
   name: string; denominatorM2: number; denominatorSource: 'official' | 'footprint'; included: boolean;

@@ -105,6 +105,8 @@ export function assignManualArrays(manual: ManualArray[], buildings: Building[],
   const footprints = buildings.map((b) => ({ id: b.id, px: b.ring.map((p) => lonLatToImagePx(p, geo)) }));
   return manual.map((m) => {
     if (m.kind === 'detect') return null; // 찾을 범위는 동에 붙이지 않는다
+    // 붙일 동을 정해 두었으면(윤곽 밖 4m 여유에서 찾은 오인식 등) 그 동에 붙인다.
+    if (m.owner && footprints.some((f) => f.id === m.owner)) return m.owner;
     const c = ringCentroid(m.ring.map((p) => lonLatToImagePx(p, geo)));
     return footprints.find((f) => pointInRing(c, f.px))?.id ?? null;
   });

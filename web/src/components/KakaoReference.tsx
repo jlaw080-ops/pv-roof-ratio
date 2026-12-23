@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { m2 } from '../format';
-import { flattenOutlines, imageCenterLonLat, metersToLonLat, pointInRing, ringBounds, ringMean, shiftRing } from '../geoRef';
+import { flattenOutlines, growRing, imageCenterLonLat, metersToLonLat, pointInRing, ringBounds, ringMean, shiftRing } from '../geoRef';
 import { loadKakao } from '../kakao';
 import type { AnalysisView, LonLat, ManualArray } from '../types';
 
@@ -48,7 +48,7 @@ type RefView = Pick<AnalysisView, 'geo' | 'buildings' | 'pvOutlines' | 'totals' 
 /** 직접 그리기를 쓰지 않는 화면에서는 manual을 넘기지 않는다. */
 interface ManualProps {
   arrays: ManualArray[];
-  onAdd: (ring: LonLat[], kind: 'add' | 'erase' | 'detect') => void;
+  onAdd: (ring: LonLat[], kind: 'add' | 'erase' | 'detect', owner?: string) => void;
   onRemove: (index: number) => void;
   recalculating: boolean;
   autoOff?: boolean;
@@ -93,6 +93,8 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
   const [draft, setDraft] = useState<LonLat[]>([]);
   // 카카오 위치 맞추기 모드와 고른 동.
   const [aligning, setAligning] = useState(false);
+  // 빨간 테두리를 클릭해 지우는 모드.
+  const [picking, setPicking] = useState(false);
   const [alignId, setAlignId] = useState<string | null>(null);
   const [stepM, setStepM] = useState(1);
 
@@ -100,6 +102,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
   const drawingRef = useRef(drawing);
   const deletingRef = useRef(deleting);
   const aligningRef = useRef(aligning);
+  const pickingRef = useRef(picking);
   const draftRef = useRef(draft);
   const manualRef = useRef(manual);
   const viewRef = useRef(view);
@@ -107,6 +110,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
     drawingRef.current = drawing;
     deletingRef.current = deleting;
     aligningRef.current = aligning;
+    pickingRef.current = picking;
     draftRef.current = draft;
     manualRef.current = manual;
     viewRef.current = view;
@@ -199,6 +203,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
       setDraft([]);
       setAligning(false);
       setAlignId(null);
+      setPicking(false);
     };
   }, [key]);
 
@@ -247,6 +252,11 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
           const poly = new k.maps.Polygon({ map, path: shiftRing(ring, offs[owner]).map(([x, y]) => new k.maps.LatLng(y, x)), ...PV_STYLE });
           k.maps.event.addListener(poly, 'click', (e) => {
             if (aligningRef.current && offs !== undefined && !owner.startsWith('detect:')) { setAlignId(owner); return; }
+            if (pickingRef.current) {
+              // 테두리보다 조금 넓게 지우기 영역을 만든다(테두리를 단순화해 가장자리 픽셀이 남지 않게).
+              manualRef.current?.onAdd(growRing(ring, 0.6), 'erase', owner.startsWith('detect:') ? undefined : owner);
+              return;
+            }
             handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng);
           });
           overlays.push(poly);
@@ -315,8 +325,8 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
   }, [ready, draftKey]);
 
   useEffect(() => {
-    mapRef.current?.setCursor(drawing ? 'crosshair' : deleting || aligning ? 'pointer' : '');
-  }, [drawing, deleting, aligning, ready]);
+    mapRef.current?.setCursor(drawing ? 'crosshair' : deleting || aligning || picking ? 'pointer' : '');
+  }, [drawing, deleting, aligning, picking, ready]);
 
   /** 고른 동을 동·북쪽으로 미터만큼 옮긴다. */
   function nudge(eastM: number, northM: number) {
@@ -368,14 +378,23 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
           <input type="checkbox" checked={showPv} onChange={(e) => setShowPv(e.target.checked)} />
           판정한 태양광 어레이 겹쳐 보기 <span className="kakao-ref__swatch" aria-hidden="true" />
         </label>
-        {manual && !drawing && !deleting && !aligning && (
+        {manual && picking && (
+          <>
+            <span className="kakao-ref__mode">지울 빨간 테두리 클릭</span>
+            {manual.recalculating && <span className="progress">다시 계산 중</span>}
+            <button type="button" className="secondary" disabled={manualArrays.length === 0} onClick={() => manual.onRemove(manualArrays.length - 1)}>마지막 지우기 되돌리기</button>
+            <button type="button" className="secondary active" onClick={() => setPicking(false)}>클릭 지우기 끝</button>
+          </>
+        )}
+        {manual && !drawing && !deleting && !aligning && !picking && (
           <>
             {manual.onKakaoOffset && (
               <button type="button" className="secondary" disabled={!ready} onClick={() => { setAligning(true); setAlignId(null); }}>카카오 위치 맞추기</button>
             )}
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('detect')}>태양광 찾을 범위 지정</button>
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('add')}>어레이 직접 그리기</button>
-            <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('erase')}>오인식 지우기</button>
+            <button type="button" className="secondary" disabled={!ready || !showPv} onClick={() => setPicking(true)}>오인식 클릭 지우기</button>
+            <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('erase')}>오인식 영역 지우기</button>
             {manual.onAutoOff && (
               <button type="button" className={manual.autoOff ? 'secondary active' : 'secondary'}
                 onClick={() => {
@@ -431,6 +450,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
       {drawing && <p className="small-notice">{drawing === 'erase' ? ERASE_HELP : drawing === 'detect' ? DETECT_HELP : DRAW_HELP}</p>}
       {deleting && <p className="small-notice">{DELETE_HELP}</p>}
       {aligning && <p className="small-notice">{ALIGN_HELP}</p>}
+      {picking && <p className="small-notice">태양광이 아닌데 잡힌 빨간 테두리를 클릭하면 바로 지워집니다(그 자리에 검은 점선 지우기 영역이 생기고 다시 계산). 여러 개를 이어서 클릭할 수 있고, 잘못 지웠으면 [마지막 지우기 되돌리기]를 누르세요.</p>}
       {!aligning && Object.keys(offsets).length > 0 && (
         <p className="small-notice">카카오 지도에서 {Object.keys(offsets).length}개 동의 표시 위치를 맞춰 두었습니다(표시만 옮김, 비율 계산은 그대로).</p>
       )}

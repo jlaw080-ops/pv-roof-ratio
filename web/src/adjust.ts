@@ -20,14 +20,16 @@ function copy(s: AdjustState): AdjustState {
 
 function copyManual(m: ManualArray): ManualArray {
   const ring = m.ring.map(([x, y]) => [x, y] as LonLat);
-  return m.kind === 'erase' || m.kind === 'detect' ? { ring, kind: m.kind } : { ring };
+  const c: ManualArray = m.kind === 'erase' || m.kind === 'detect' ? { ring, kind: m.kind } : { ring };
+  if (m.owner && m.kind !== 'detect') c.owner = m.owner;
+  return c;
 }
 
 /** 직접 그린 도형(어레이 더하기 또는 지우기 영역)을 하나 더한다(꼭짓점 3개 미만은 무시). */
-export function addManualArray(s: AdjustState, ring: LonLat[], kind: 'add' | 'erase' | 'detect' = 'add'): AdjustState {
+export function addManualArray(s: AdjustState, ring: LonLat[], kind: 'add' | 'erase' | 'detect' = 'add', owner?: string): AdjustState {
   const c = copy(s);
   if (ring.length < 3) return c;
-  c.manualArrays = [...(c.manualArrays ?? []), copyManual({ ring, kind })];
+  c.manualArrays = [...(c.manualArrays ?? []), copyManual(owner ? { ring, kind, owner } : { ring, kind })];
   return c;
 }
 

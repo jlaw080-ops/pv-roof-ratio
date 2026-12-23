@@ -62,3 +62,16 @@ export function ringMean(ring: LonLat[]): LonLat {
 export function metersToLonLat(eastM: number, northM: number, lat: number): LonLat {
   return [eastM / (111320 * Math.cos((lat * Math.PI) / 180)), northM / 110540];
 }
+
+/** 고리를 가운데에서 바깥쪽으로 marginM(m)만큼 넓힌다(꼭짓점을 가운데에서 멀리). */
+export function growRing(ring: LonLat[], marginM: number): LonLat[] {
+  const [cx, cy] = ringMean(ring);
+  const kx = 111320 * Math.cos((cy * Math.PI) / 180);
+  const ky = 110540;
+  return ring.map(([x, y]) => {
+    const dx = (x - cx) * kx, dy = (y - cy) * ky;
+    const d = Math.hypot(dx, dy) || 1;
+    const f = (d + marginM) / d;
+    return [cx + (dx * f) / kx, cy + (dy * f) / ky] as LonLat;
+  });
+}
