@@ -1,7 +1,7 @@
 import { rasterizePolygon } from '../geo/polygon.js';
 import type { Pt } from '../geo/tile-math.js';
 import { classifyModules, shadowMask, type PvParams, type RgbImage } from './classify.js';
-import { close, fillHoles, open, open2x2, removeSmallComponents } from './morphology.js';
+import { close, dilate, fillHoles, open, open2x2, removeSmallComponents } from './morphology.js';
 import { rectifyComponents } from './rectify.js';
 import { removeFlatRegions } from './texture.js';
 
@@ -16,6 +16,8 @@ export interface AnalyzeItem {
    * 분모에는 넣지 않고, 건물 옥상과 겹치는 곳은 그 동에서 이미 셌으므로 뺀다.
    */
   detect?: boolean;
+  /** 태양광을 더 찾아볼 윤곽(예: 옮기기 전 원래 자리). 분모·옥상 면적에는 넣지 않는다. */
+  searchRingsPx?: Pt[][];
 }
 export interface BuildingMetrics {
   id: string; roofAreaM2: number; moduleAreaM2: number; arrayAreaM2: number;
@@ -35,6 +37,8 @@ const ARRAY_MIN_WIDTH_M = 1.6;
 
 export function analyzeBuildings(
   img: RgbImage, items: AnalyzeItem[], mPerPx: number, p: PvParams, autoOff = false,
+  /** 옥상 윤곽 바깥으로 이만큼(m)까지도 태양광을 찾는다(윤곽이 영상 옥상과 어긋날 때 대비). */
+  searchMarginM = 0,
 ): { metrics: BuildingMetrics[]; totals: Totals; moduleMask: Uint8Array; arrayMask: Uint8Array; manualMask: Uint8Array; erasedMask: Uint8Array; arrayOwner: Int32Array } {
   const { width: w, height: h } = img;
   // 모듈 칸 사이 어두운 격자선 때문에 판정이 칸 단위로 쪼개지면 뒤의 '가는 띠 지우기'에서 통째로 사라진다.
@@ -69,27 +73,45 @@ export function analyzeBuildings(
   const erasedMask = new Uint8Array(w * h);
   const totals: Totals = { denominatorM2: 0, moduleAreaM2: 0, arrayAreaM2: 0, manualAreaM2: 0, erasedAreaM2: 0, detectAreaM2: 0, ratioModule: null, ratioArray: null };
 
-  // 건물 옥상 픽셀. 찾을 범위가 옥상과 겹치면 그 동에서 이미 셌으므로 범위에서는 빼서 두 번 세지 않는다.
-  let claimed: Uint8Array | null = null;
-  if (items.some((it) => it.detect)) {
-    claimed = new Uint8Array(w * h);
-    for (const it of items) {
-      if (it.detect || it.denominatorM2 <= 0) continue;
-      const r = rasterizePolygon(it.ringPx, w, h);
-      for (let i = 0; i < r.length; i++) if (r[i]) claimed[i] = 1;
+  // 동마다 태양광을 셀 영역: 옥상 윤곽(+원래 자리 윤곽)을 searchMarginM만큼 넓힌 것.
+  // 겹치는 곳은 옥상 윤곽 안인 동이 먼저, 나머지는 먼저 나온 동이 갖는다. 찾을 범위는 어느 동도 안 가진 곳만.
+  const kSearch = searchMarginM > 0 ? 2 * Math.round(searchMarginM / mPerPx) + 1 : 0;
+  const owner = new Int32Array(w * h);
+  const roofs = items.map((it) => (it.detect ? null : rasterizePolygon(it.ringPx, w, h)));
+  roofs.forEach((r, idx) => {
+    if (!r || items[idx]!.denominatorM2 <= 0) return;
+    for (let i = 0; i < r.length; i++) if (r[i] && !owner[i]) owner[i] = idx + 1;
+  });
+  roofs.forEach((r, idx) => {
+    if (!r || items[idx]!.denominatorM2 <= 0) return;
+    let area = r;
+    const extra = items[idx]!.searchRingsPx ?? [];
+    if (extra.length > 0 || kSearch > 0) {
+      area = Uint8Array.from(r);
+      for (const ring of extra) {
+        const e = rasterizePolygon(ring, w, h);
+        for (let i = 0; i < e.length; i++) if (e[i]) area[i] = 1;
+      }
+      if (kSearch > 0) area = dilate(area, w, h, kSearch);
     }
-  }
+    for (let i = 0; i < area.length; i++) if (area[i] && !owner[i]) owner[i] = idx + 1;
+  });
 
   const metrics = items.map((it, idx): BuildingMetrics => {
-    const roof = rasterizePolygon(it.ringPx, w, h);
-    if (it.detect && claimed) for (let i = 0; i < roof.length; i++) if (claimed[i]) roof[i] = 0;
+    const roof = it.detect ? rasterizePolygon(it.ringPx, w, h) : roofs[idx]!;
+    // 태양광을 셀 영역. 찾을 범위는 어느 동도 갖지 않은 곳만, 동은 자기가 가진 곳만.
+    const pv = new Uint8Array(w * h);
+    if (it.detect) { for (let i = 0; i < roof.length; i++) if (roof[i] && !owner[i]) pv[i] = 1; }
+    else for (let i = 0; i < owner.length; i++) if (owner[i] === idx + 1) pv[i] = 1;
     const manual = unionOf(it.manualPx, w, h);
     const erase = unionOf(it.erasePx, w, h);
     let roofPx = 0, modPx = 0, arrPx = 0, manPx = 0, erPx = 0, shPx = 0;
     for (let i = 0; i < roof.length; i++) {
-      if (!roof[i]) continue;
-      roofPx++;
-      if (shadow[i]) shPx++;
+      if (it.detect ? pv[i] : roof[i]) {
+        roofPx++;
+        if (shadow[i]) shPx++;
+      }
+      if (!pv[i]) continue;
       const erased = erase?.[i] === 1;
       if (module[i] && !erased) modPx++;
       if (array[i] && erased) erPx++;
@@ -102,8 +124,8 @@ export function analyzeBuildings(
     const erasedAreaM2 = erPx * a2;
     const base = { id: it.id, roofAreaM2: roofPx * a2, moduleAreaM2, arrayAreaM2, manualAreaM2, erasedAreaM2 };
     if (it.detect) {
-      for (let i = 0; i < roof.length; i++) {
-        if (!roof[i]) continue;
+      for (let i = 0; i < pv.length; i++) {
+        if (!pv[i]) continue;
         const erased = erase?.[i] === 1;
         if (module[i] && !erased) moduleMask[i] = 1;
         if (array[i] && !erased) { arrayMask[i] = 1; arrayOwner[i] = idx + 1; }
@@ -121,7 +143,7 @@ export function analyzeBuildings(
       return { ...base, ratioModule: null, ratioArray: null, shadowShare: null, lowConfidence: false };
     }
     for (let i = 0; i < roof.length; i++) {
-      if (!roof[i]) continue;
+      if (!pv[i]) continue;
       const erased = erase?.[i] === 1;
       if (module[i] && !erased) moduleMask[i] = 1;
       if (array[i] && !erased) { arrayMask[i] = 1; arrayOwner[i] = idx + 1; }

@@ -65,6 +65,17 @@ describe('analyzeBuildings', () => {
     expect(r.metrics[0].arrayAreaM2).toBeCloseTo(30 * 30 * 0.04, 5);
   });
 
+  it('옥상 윤곽 밖 어레이는 기본으로 빼고, 찾을 여유(m)나 원래 자리 윤곽을 주면 센다(옥상 면적은 그대로)', () => {
+    const roof: Pt[] = [[11, 2], [18, 2], [18, 12], [11, 12]]; // 어레이(5~9) 바로 오른쪽에 어긋난 윤곽
+    const plain = analyzeBuildings(scene(), [{ id: 'a', ringPx: roof, denominatorM2: 70 }], 1, M);
+    expect(plain.metrics[0]!.arrayAreaM2).toBe(0);
+    const margin = analyzeBuildings(scene(), [{ id: 'a', ringPx: roof, denominatorM2: 70 }], 1, M, false, 3);
+    expect(margin.metrics[0]!.arrayAreaM2).toBeGreaterThan(0);
+    expect(margin.metrics[0]!.roofAreaM2).toBe(70);
+    const base = analyzeBuildings(scene(), [{ id: 'a', ringPx: roof, searchRingsPx: [sq], denominatorM2: 70 }], 1, M);
+    expect(base.metrics[0]!.arrayAreaM2).toBe(25);
+  });
+
   it('drops blobs smaller than minBlobM2', () => {
     const tiny = analyzeBuildings(scene(), [{ id: 'a', ringPx: sq, denominatorM2: 1 }], 0.1, M);
     expect(tiny.metrics[0].moduleAreaM2).toBe(0);
