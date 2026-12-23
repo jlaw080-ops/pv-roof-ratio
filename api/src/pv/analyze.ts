@@ -96,6 +96,7 @@ export function analyzeBuildings(
     }
     for (let i = 0; i < area.length; i++) if (area[i] && !owner[i]) owner[i] = idx + 1;
   });
+  if (kSearch > 0 && !autoOff) dropMarginSpecks(array, module, roofs, items, w, h, a2Of(mPerPx));
 
   const metrics = items.map((it, idx): BuildingMetrics => {
     const roof = it.detect ? rasterizePolygon(it.ringPx, w, h) : roofs[idx]!;
@@ -181,4 +182,49 @@ function unionOf(rings: Pt[][] | undefined, w: number, h: number): Uint8Array | 
     for (let i = 0; i < r.length; i++) if (r[i]) out[i] = 1;
   }
   return out;
+}
+
+const a2Of = (mPerPx: number) => mPerPx * mPerPx;
+/** 윤곽 밖 여유 범위에서는 이보다 작은 덩어리를 버린다(그늘진 옆벽·난간이 대부분). */
+const MARGIN_SPECK_M2 = 25;
+
+/**
+ * 어레이 덩어리 중 절반 넘게 옥상 윤곽(옮기기 전 자리 포함) 밖에 있고 MARGIN_SPECK_M2보다 작은 것을 지운다.
+ * 윤곽 밖 여유는 밀려 보이는 옥상 가장자리 어레이를 찾으려는 것이라, 큰 어레이만 받아들인다.
+ */
+function dropMarginSpecks(
+  array: Uint8Array, module: Uint8Array, roofs: Array<Uint8Array | null>, items: AnalyzeItem[], w: number, h: number, a2: number,
+): void {
+  const inner = new Uint8Array(w * h);
+  roofs.forEach((r, idx) => {
+    if (!r) return;
+    for (let i = 0; i < r.length; i++) if (r[i]) inner[i] = 1;
+    for (const ring of items[idx]!.searchRingsPx ?? []) {
+      const e = rasterizePolygon(ring, w, h);
+      for (let i = 0; i < e.length; i++) if (e[i]) inner[i] = 1;
+    }
+  });
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  const comp: number[] = [];
+  for (let s0 = 0; s0 < array.length; s0++) {
+    if (!array[s0] || seen[s0]) continue;
+    comp.length = 0;
+    stack.push(s0);
+    seen[s0] = 1;
+    let inside = 0;
+    while (stack.length) {
+      const i = stack.pop()!;
+      comp.push(i);
+      if (inner[i]) inside++;
+      const x = i % w, y = (i - x) / w;
+      if (x > 0 && array[i - 1] && !seen[i - 1]) { seen[i - 1] = 1; stack.push(i - 1); }
+      if (x < w - 1 && array[i + 1] && !seen[i + 1]) { seen[i + 1] = 1; stack.push(i + 1); }
+      if (y > 0 && array[i - w] && !seen[i - w]) { seen[i - w] = 1; stack.push(i - w); }
+      if (y < h - 1 && array[i + w] && !seen[i + w]) { seen[i + w] = 1; stack.push(i + w); }
+    }
+    if (inside / comp.length < 0.5 && comp.length * a2 < MARGIN_SPECK_M2) {
+      for (const i of comp) { array[i] = 0; module[i] = 0; }
+    }
+  }
 }
