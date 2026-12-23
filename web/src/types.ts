@@ -51,6 +51,8 @@ export interface AdjustState {
   manualArrays?: ManualArray[];
   /** 켜면 자동 판정을 모두 빼고 직접 그린 어레이만 센다. */
   autoOff?: boolean;
+  /** 카카오 위성지도에서만 쓰는 동별 표시 이동(경도·위도 차). 계산에는 쓰지 않는다. */
+  kakaoOffsets?: Record<string, LonLat>;
 }
 export interface ManualArray {
   ring: LonLat[];

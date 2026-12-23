@@ -12,6 +12,9 @@ function copy(s: AdjustState): AdjustState {
   const c: AdjustState = { sensitivity: s.sensitivity, globalOffset: [s.globalOffset[0], s.globalOffset[1]], offsets, excludedIds: [...s.excludedIds] };
   if (s.manualArrays?.length) c.manualArrays = s.manualArrays.map(copyManual);
   if (s.autoOff) c.autoOff = true;
+  if (s.kakaoOffsets && Object.keys(s.kakaoOffsets).length > 0) {
+    c.kakaoOffsets = Object.fromEntries(Object.entries(s.kakaoOffsets).map(([k, v]) => [k, [v[0], v[1]] as LonLat]));
+  }
   return c;
 }
 
@@ -111,5 +114,17 @@ export function setAutoOff(s: AdjustState, off: boolean): AdjustState {
   const c = copy(s);
   if (off) c.autoOff = true;
   else delete c.autoOff;
+  return c;
+}
+
+/** 카카오 지도에서 한 동의 표시 이동을 정한다. null이면 원위치. id 없이 null이면 모두 원위치. */
+export function setKakaoOffset(s: AdjustState, id: string | null, off: LonLat | null): AdjustState {
+  const c = copy(s);
+  const next = { ...(c.kakaoOffsets ?? {}) };
+  if (id === null) for (const k of Object.keys(next)) delete next[k];
+  else if (off === null || (off[0] === 0 && off[1] === 0)) delete next[id];
+  else next[id] = [off[0], off[1]];
+  if (Object.keys(next).length > 0) c.kakaoOffsets = next;
+  else delete c.kakaoOffsets;
   return c;
 }

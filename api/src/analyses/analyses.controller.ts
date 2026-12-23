@@ -9,6 +9,7 @@ import {
   Post,
   StreamableFile,
 } from '@nestjs/common';
+import type { LonLat } from '../geo/tile-math.js';
 import { buildWorkbook } from '../export/xlsx.js';
 import type { AdjustState, AnalysisSummary, AnalysisView, Building } from '../types.js';
 import { AnalysesService } from './analyses.service.js';
@@ -61,7 +62,9 @@ function parseState(body: unknown): AdjustState {
     Array.isArray(body.excludedIds) &&
     body.excludedIds.every((x) => typeof x === 'string') &&
     (body.manualArrays === undefined || isManualArrays(body.manualArrays)) &&
-    (body.autoOff === undefined || typeof body.autoOff === 'boolean');
+    (body.autoOff === undefined || typeof body.autoOff === 'boolean') &&
+    (body.kakaoOffsets === undefined ||
+      (isObj(body.kakaoOffsets) && Object.values(body.kakaoOffsets).every((v) => isPair(v) && Math.abs(v[0]) < 0.01 && Math.abs(v[1]) < 0.01)));
   if (!ok) throw new BadRequestException(BAD_STATE_MESSAGE);
   const s = body as unknown as AdjustState;
   return {
@@ -78,6 +81,9 @@ function parseState(body: unknown): AdjustState {
       }
       : {}),
     ...(s.autoOff ? { autoOff: true } : {}),
+    ...(s.kakaoOffsets && Object.keys(s.kakaoOffsets).length > 0
+      ? { kakaoOffsets: Object.fromEntries(Object.entries(s.kakaoOffsets).map(([k, [x, y]]) => [k, [x, y] as LonLat])) }
+      : {}),
   };
 }
 

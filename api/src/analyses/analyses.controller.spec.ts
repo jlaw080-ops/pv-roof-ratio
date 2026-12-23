@@ -337,6 +337,17 @@ describe('AnalysesController', () => {
     await request(server).post(`/api/analyses/${res.body.id}/run`).send({ ...base, autoOff: 'yes' }).expect(400);
   });
 
+  it('카카오 표시 이동(kakaoOffsets)은 저장만 하고 계산은 바꾸지 않는다', async () => {
+    const res = await request(server).post('/api/analyses').send({ address: '테스트 주소', buildings: [bld('a', 100)] }).expect(201);
+    const base = { sensitivity: 0, globalOffset: [0, 0], offsets: {}, excludedIds: [] };
+    const plain = await request(server).post(`/api/analyses/${res.body.id}/run`).send(base).expect(200);
+    const moved = await request(server).post(`/api/analyses/${res.body.id}/run`)
+      .send({ ...base, kakaoOffsets: { a: [0.00002, -0.00001] } }).expect(200);
+    expect(moved.body.state.kakaoOffsets).toEqual({ a: [0.00002, -0.00001] });
+    expect(moved.body.totals).toEqual(plain.body.totals);
+    await request(server).post(`/api/analyses/${res.body.id}/run`).send({ ...base, kakaoOffsets: { a: [1, 0] } }).expect(400);
+  });
+
   it('DELETE /api/analyses/:id 는 기록과 영상·마스크를 지우고, 다시 지우면 404', async () => {
     const res = await request(server).post('/api/analyses').send({ address: '테스트 주소', buildings: [bld('a', 100)] }).expect(201);
     const id = res.body.id as string;

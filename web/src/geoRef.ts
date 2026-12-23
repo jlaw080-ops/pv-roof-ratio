@@ -34,3 +34,31 @@ export function flattenOutlines(outlines: Record<string, LonLat[][]> | undefined
   if (!outlines) return [];
   return Object.values(outlines).flat().filter((r) => r.length >= 3);
 }
+
+/** 고리를 경도·위도 차만큼 옮긴다. */
+export function shiftRing(ring: LonLat[], off: LonLat | undefined): LonLat[] {
+  if (!off) return ring;
+  return ring.map(([x, y]) => [x + off[0], y + off[1]] as LonLat);
+}
+
+/** 점이 고리 안에 있는가(짝홀 규칙). */
+export function pointInRing(pt: LonLat, ring: LonLat[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** 꼭짓점 평균. */
+export function ringMean(ring: LonLat[]): LonLat {
+  const n = ring.length || 1;
+  return [ring.reduce((a, p) => a + p[0], 0) / n, ring.reduce((a, p) => a + p[1], 0) / n];
+}
+
+/** 동·북쪽으로 미터만큼 옮기는 경도·위도 차. */
+export function metersToLonLat(eastM: number, northM: number, lat: number): LonLat {
+  return [eastM / (111320 * Math.cos((lat * Math.PI) / 180)), northM / 110540];
+}

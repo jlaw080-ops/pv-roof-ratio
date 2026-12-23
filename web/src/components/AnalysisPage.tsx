@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addManualArray, dragAll, dragBuilding, offsetsEqual, partlyOffImageIds, removeManualArray, resetOffsets, setSensitivity, toggleExcluded, setAutoOff } from '../adjust';
+import { addManualArray, dragAll, dragBuilding, offsetsEqual, partlyOffImageIds, removeManualArray, resetOffsets, setSensitivity, toggleExcluded, setAutoOff, setKakaoOffset } from '../adjust';
 import { ApiError, apiUrl, getAnalysis, runAnalysis, xlsxUrl } from '../api';
 import { NOT_VISIBLE_LABEL } from '../format';
 import { analysisHash } from '../route';
@@ -127,6 +127,16 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
     void submit(next);
   }
 
+  /** 카카오 표시 이동. 계산에는 안 쓰지만 저장해야 하므로 잠시 모았다가 보낸다. */
+  function onKakaoOffset(bid: string | null, off: LonLat | null) {
+    updateState(setKakaoOffset(stateRef.current, bid, off));
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void submit(stateRef.current);
+    }, DEBOUNCE_MS);
+  }
+
   function onAutoOff(off: boolean) {
     const next = setAutoOff(stateRef.current, off);
     updateState(next);
@@ -242,7 +252,7 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
         <p className="notice-box">{view.notice}</p>
         <KakaoReference
           view={view}
-          manual={{ arrays: state.manualArrays ?? [], onAdd: onAddManual, onRemove: onRemoveManual, recalculating: inFlight > 0, autoOff: state.autoOff === true, onAutoOff }}
+          manual={{ arrays: state.manualArrays ?? [], onAdd: onAddManual, onRemove: onRemoveManual, recalculating: inFlight > 0, autoOff: state.autoOff === true, onAutoOff, kakaoOffsets: state.kakaoOffsets ?? {}, onKakaoOffset }}
         />
       </div>
       <aside className="analysis__side">

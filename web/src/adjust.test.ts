@@ -100,3 +100,17 @@ describe('직접 그린 어레이', () => {
     expect(addManualArray(initialState(), tri.slice(0, 2)).manualArrays).toBeUndefined();
   });
 });
+
+describe('setKakaoOffset', () => {
+  const base = { sensitivity: 0, globalOffset: [0, 0] as [number, number], offsets: {}, excludedIds: [] };
+  it('동별 이동을 넣고, 0이나 null이면 빼고, id 없이 null이면 모두 뺀다', async () => {
+    const { setKakaoOffset } = await import('./adjust');
+    const a = setKakaoOffset(base, 'b1', [0.00001, 0.00002]);
+    expect(a.kakaoOffsets).toEqual({ b1: [0.00001, 0.00002] });
+    const b = setKakaoOffset(a, 'b2', [0.00003, 0]);
+    expect(Object.keys(b.kakaoOffsets ?? {})).toEqual(['b1', 'b2']);
+    expect(setKakaoOffset(b, 'b1', null).kakaoOffsets).toEqual({ b2: [0.00003, 0] });
+    expect(setKakaoOffset(b, null, null).kakaoOffsets).toBeUndefined();
+    expect(a.kakaoOffsets).toEqual({ b1: [0.00001, 0.00002] }); // 원본은 그대로
+  });
+});

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { m2 } from '../format';
-import { flattenOutlines, imageCenterLonLat, ringBounds } from '../geoRef';
+import { flattenOutlines, imageCenterLonLat, metersToLonLat, pointInRing, ringBounds, ringMean, shiftRing } from '../geoRef';
 import { loadKakao } from '../kakao';
 import type { AnalysisView, LonLat, ManualArray } from '../types';
 
@@ -53,7 +53,14 @@ interface ManualProps {
   recalculating: boolean;
   autoOff?: boolean;
   onAutoOff?: (off: boolean) => void;
+  /** 동별 카카오 표시 이동. 없으면 맞추기 기능을 숨긴다. */
+  kakaoOffsets?: Record<string, LonLat>;
+  onKakaoOffset?: (id: string | null, off: LonLat | null) => void;
 }
+
+const ALIGN_HELP =
+  '카카오 사진의 옥상과 노란 윤곽이 어긋난 동을 클릭해 고른 뒤, 화살표 버튼(또는 키보드 화살표)으로 옮겨 맞추세요. 그 동의 노란 윤곽·빨간 태양광 테두리·직접 그린 도형이 함께 움직입니다. 카카오 화면 표시만 옮기는 것이라 비율 계산은 바뀌지 않으며, 맞춘 뒤 그린 도형은 저장할 때 그만큼 되돌려 계산합니다.';
+const ALIGNED_STYLE: kakao.maps.PolygonOptions = { strokeWeight: 2.5, strokeColor: '#00e5ff', strokeOpacity: 1, fillColor: '#00e5ff', fillOpacity: 0.08 };
 
 export default function KakaoReference({ view, manual }: { view: RefView; manual?: ManualProps }) {
   const [open, setOpen] = useState(false);
@@ -84,16 +91,22 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
   // 그린 도형을 클릭해서 없애는 모드. 이 모드에서만 도형 클릭으로 지운다(실수로 지우지 않게).
   const [deleting, setDeleting] = useState(false);
   const [draft, setDraft] = useState<LonLat[]>([]);
+  // 카카오 위치 맞추기 모드와 고른 동.
+  const [aligning, setAligning] = useState(false);
+  const [alignId, setAlignId] = useState<string | null>(null);
+  const [stepM, setStepM] = useState(1);
 
   // 지도 이벤트 처리기 안에서도 최신 값을 쓰도록 ref에 둔다.
   const drawingRef = useRef(drawing);
   const deletingRef = useRef(deleting);
+  const aligningRef = useRef(aligning);
   const draftRef = useRef(draft);
   const manualRef = useRef(manual);
   const viewRef = useRef(view);
   useEffect(() => {
     drawingRef.current = drawing;
     deletingRef.current = deleting;
+    aligningRef.current = aligning;
     draftRef.current = draft;
     manualRef.current = manual;
     viewRef.current = view;
@@ -102,11 +115,13 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
   // 재계산 응답마다 view 객체가 바뀌므로, 위치와 윤곽이 실제로 달라질 때만 지도를 다시 만든다.
   const key = JSON.stringify([view.geo, view.buildings.map((b) => b.ring)]);
   const pvRings = flattenOutlines(view.pvOutlines);
+  const offsets = manual?.kakaoOffsets ?? {};
+  const offsetsKey = JSON.stringify(offsets);
   // 태양광 테두리는 민감도·윤곽 조정마다 바뀐다. 지도는 그대로 두고 테두리만 다시 그린다.
-  const pvKey = showPv ? JSON.stringify(pvRings) : '';
+  const pvKey = showPv ? JSON.stringify([view.pvOutlines ?? {}, offsets]) : '';
   const manualArrays = manual?.arrays ?? [];
   const assigned = view.manualAssignedIds ?? [];
-  const manualKey = JSON.stringify([manualArrays, assigned]);
+  const manualKey = JSON.stringify([manualArrays, assigned, offsets]);
   const outsideCount = manualArrays.filter((_, i) => assigned[i] === null).length;
 
   /** 그리는 중이면 클릭한 자리를 꼭짓점으로 더한다. 처리했으면 true. */
@@ -125,7 +140,18 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
     if (d.length < 3) return;
     const kind = drawingRef.current;
     if (!kind) return;
-    manualRef.current?.onAdd(d, kind);
+    // 맞춰 옮긴 동 위에 그렸으면 그 이동만큼 되돌려 바닥 윤곽 자리로 저장한다(찾을 범위는 그대로).
+    let ring = d;
+    const offs = manualRef.current?.kakaoOffsets ?? {};
+    if (kind !== 'detect') {
+      const c = ringMean(d);
+      const hit = viewRef.current.buildings.find((b) => offs[b.id] && pointInRing(c, shiftRing(b.ring, offs[b.id])));
+      if (hit) {
+        const o = offs[hit.id];
+        ring = shiftRing(d, [-o[0], -o[1]]);
+      }
+    }
+    manualRef.current?.onAdd(ring, kind);
     setDraft([]);
   }
   // 지도 이벤트에 한 번 등록하므로 최신 함수를 ref로 부른다.
@@ -154,16 +180,6 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
           bounds.extend(new k.maps.LatLng(b.maxLat, b.maxLon));
           map.setBounds(bounds);
         }
-        // 영상 좌표 이동(ringPx)은 카카오 지도와 무관하므로 원래 경위도 윤곽을 그린다.
-        for (const bld of buildings) {
-          const poly = new k.maps.Polygon({
-            map,
-            path: bld.ring.map(([x, y]) => new k.maps.LatLng(y, x)),
-            ...RING_STYLE,
-          });
-          k.maps.event.addListener(poly, 'click', (e) => { handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng); });
-          overlays.push(poly);
-        }
         k.maps.event.addListener(map, 'click', (e) => { handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng); });
         k.maps.event.addListener(map, 'rightclick', () => { if (drawingRef.current) handlersRef.current.finishDraft(); });
         mapRef.current = map;
@@ -181,22 +197,60 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
       setDrawing(null);
       setDeleting(false);
       setDraft([]);
+      setAligning(false);
+      setAlignId(null);
     };
   }, [key]);
+
+  // 건물 윤곽(노랑). 영상 좌표 이동(ringPx)은 카카오 지도와 무관하므로 원래 경위도 윤곽에 카카오 표시 이동만 더한다.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const offs = JSON.parse(offsetsKey) as Record<string, LonLat>;
+    let cancelled = false;
+    const overlays: kakao.maps.Polygon[] = [];
+    loadKakao().then((k) => {
+      if (cancelled) return;
+      for (const bld of viewRef.current.buildings) {
+        const style = bld.id === alignId ? ALIGNED_STYLE : RING_STYLE;
+        const poly = new k.maps.Polygon({
+          map,
+          path: shiftRing(bld.ring, offs[bld.id]).map(([x, y]) => new k.maps.LatLng(y, x)),
+          ...style,
+        });
+        k.maps.event.addListener(poly, 'click', (e) => {
+          if (aligningRef.current) { setAlignId(bld.id); return; }
+          handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng);
+        });
+        overlays.push(poly);
+      }
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      for (const p of overlays) p.setMap(null);
+      overlays.length = 0;
+    };
+  }, [ready, key, offsetsKey, alignId]);
 
   // 판정한 태양광 테두리(빨강).
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !pvKey) return;
-    const rings = flattenOutlines(viewRef.current.pvOutlines);
+    const [outlines, offs] = JSON.parse(pvKey) as [Record<string, LonLat[][]>, Record<string, LonLat>];
     let cancelled = false;
     const overlays: kakao.maps.Polygon[] = [];
     loadKakao().then((k) => {
       if (cancelled) return;
-      for (const ring of rings) {
-        const poly = new k.maps.Polygon({ map, path: ring.map(([x, y]) => new k.maps.LatLng(y, x)), ...PV_STYLE });
-        k.maps.event.addListener(poly, 'click', (e) => { handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng); });
-        overlays.push(poly);
+      for (const [owner, rings] of Object.entries(outlines)) {
+        for (const ring of rings) {
+          if (ring.length < 3) continue;
+          const poly = new k.maps.Polygon({ map, path: shiftRing(ring, offs[owner]).map(([x, y]) => new k.maps.LatLng(y, x)), ...PV_STYLE });
+          k.maps.event.addListener(poly, 'click', (e) => {
+            if (aligningRef.current && offs !== undefined && !owner.startsWith('detect:')) { setAlignId(owner); return; }
+            handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng);
+          });
+          overlays.push(poly);
+        }
       }
     }).catch(() => undefined);
     return () => {
@@ -210,7 +264,7 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    const [arrays, ids] = JSON.parse(manualKey) as [ManualArray[], Array<string | null>];
+    const [arrays, ids, offs] = JSON.parse(manualKey) as [ManualArray[], Array<string | null>, Record<string, LonLat>];
     let cancelled = false;
     const overlays: kakao.maps.Polygon[] = [];
     loadKakao().then((k) => {
@@ -220,7 +274,8 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
         const style = m.kind === 'detect' ? DETECT_STYLE : erase
           ? (ids[i] === null ? ERASE_OUTSIDE_STYLE : ERASE_STYLE)
           : (ids[i] === null ? MANUAL_OUTSIDE_STYLE : MANUAL_STYLE);
-        const poly = new k.maps.Polygon({ map, path: m.ring.map(([x, y]) => new k.maps.LatLng(y, x)), ...style });
+        const off = m.kind !== 'detect' && ids[i] ? offs[ids[i] as string] : undefined;
+        const poly = new k.maps.Polygon({ map, path: shiftRing(m.ring, off).map(([x, y]) => new k.maps.LatLng(y, x)), ...style });
         k.maps.event.addListener(poly, 'click', (e) => {
           // 그리는 중에는 꼭짓점을 찍고, 아닐 때만 없애기를 묻는다.
           if (handlersRef.current.addPoint((e as kakao.maps.MouseEvent).latLng)) return;
@@ -260,8 +315,33 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
   }, [ready, draftKey]);
 
   useEffect(() => {
-    mapRef.current?.setCursor(drawing ? 'crosshair' : deleting ? 'pointer' : '');
-  }, [drawing, deleting, ready]);
+    mapRef.current?.setCursor(drawing ? 'crosshair' : deleting || aligning ? 'pointer' : '');
+  }, [drawing, deleting, aligning, ready]);
+
+  /** 고른 동을 동·북쪽으로 미터만큼 옮긴다. */
+  function nudge(eastM: number, northM: number) {
+    if (!alignId || !manual?.onKakaoOffset) return;
+    const b = view.buildings.find((x) => x.id === alignId);
+    if (!b) return;
+    const d = metersToLonLat(eastM, northM, ringMean(b.ring)[1]);
+    const cur = offsets[alignId] ?? [0, 0];
+    manual.onKakaoOffset(alignId, [cur[0] + d[0], cur[1] + d[1]]);
+  }
+  const nudgeRef = useRef(nudge);
+  useEffect(() => { nudgeRef.current = nudge; });
+  useEffect(() => {
+    if (!aligning) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+      const m = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+      if (!m) return;
+      e.preventDefault();
+      nudgeRef.current(m[0] * stepM, m[1] * stepM);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [aligning, stepM]);
 
   function startDrawing(kind: 'add' | 'erase' | 'detect') {
     setDraft([]);
@@ -288,8 +368,11 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
           <input type="checkbox" checked={showPv} onChange={(e) => setShowPv(e.target.checked)} />
           판정한 태양광 어레이 겹쳐 보기 <span className="kakao-ref__swatch" aria-hidden="true" />
         </label>
-        {manual && !drawing && !deleting && (
+        {manual && !drawing && !deleting && !aligning && (
           <>
+            {manual.onKakaoOffset && (
+              <button type="button" className="secondary" disabled={!ready} onClick={() => { setAligning(true); setAlignId(null); }}>카카오 위치 맞추기</button>
+            )}
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('detect')}>태양광 찾을 범위 지정</button>
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('add')}>어레이 직접 그리기</button>
             <button type="button" className="secondary" disabled={!ready} onClick={() => startDrawing('erase')}>오인식 지우기</button>
@@ -310,6 +393,26 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
             )}
           </>
         )}
+        {manual && aligning && (
+          <>
+            <span className="kakao-ref__mode">
+              {alignId ? `맞추는 중: ${view.buildings.find((b) => b.id === alignId)?.name ?? ''}` : '맞출 동을 클릭하세요'}
+            </span>
+            <select value={stepM} onChange={(e) => setStepM(Number(e.target.value))} aria-label="한 번에 옮길 거리">
+              <option value={0.5}>0.5m씩</option>
+              <option value={1}>1m씩</option>
+              <option value={3}>3m씩</option>
+            </select>
+            <button type="button" className="secondary" disabled={!alignId} onClick={() => nudge(-stepM, 0)} aria-label="서쪽으로">←</button>
+            <button type="button" className="secondary" disabled={!alignId} onClick={() => nudge(0, stepM)} aria-label="북쪽으로">↑</button>
+            <button type="button" className="secondary" disabled={!alignId} onClick={() => nudge(0, -stepM)} aria-label="남쪽으로">↓</button>
+            <button type="button" className="secondary" disabled={!alignId} onClick={() => nudge(stepM, 0)} aria-label="동쪽으로">→</button>
+            <button type="button" className="secondary" disabled={!alignId || !offsets[alignId]} onClick={() => alignId && manual.onKakaoOffset?.(alignId, null)}>이 동 원위치</button>
+            <button type="button" className="secondary" disabled={Object.keys(offsets).length === 0}
+              onClick={() => { if (window.confirm('카카오 지도에서 맞춘 위치를 모두 원래대로 되돌릴까요?')) manual.onKakaoOffset?.(null, null); }}>모두 원위치</button>
+            <button type="button" className="secondary active" onClick={() => { setAligning(false); setAlignId(null); }}>맞추기 끝</button>
+          </>
+        )}
         {manual && deleting && (
           <>
             <span className="kakao-ref__mode">삭제할 도형 클릭</span>
@@ -327,6 +430,10 @@ function KakaoReferenceMap({ view, manual }: { view: RefView; manual?: ManualPro
       </div>
       {drawing && <p className="small-notice">{drawing === 'erase' ? ERASE_HELP : drawing === 'detect' ? DETECT_HELP : DRAW_HELP}</p>}
       {deleting && <p className="small-notice">{DELETE_HELP}</p>}
+      {aligning && <p className="small-notice">{ALIGN_HELP}</p>}
+      {!aligning && Object.keys(offsets).length > 0 && (
+        <p className="small-notice">카카오 지도에서 {Object.keys(offsets).length}개 동의 표시 위치를 맞춰 두었습니다(표시만 옮김, 비율 계산은 그대로).</p>
+      )}
       {manual?.autoOff && (
         <p className="small-notice"><strong>자동 판정을 모두 지운 상태입니다.</strong> 어레이 면적에는 직접 그린 어레이만 들어갑니다.</p>
       )}
