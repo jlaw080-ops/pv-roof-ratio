@@ -11,9 +11,11 @@ export interface Env {
   WEB_ORIGIN: string;
   /** 공공데이터포털 건축물대장 인증키(선택). 없으면 대장 조회만 꺼진다. */
   DATA_GO_KR_KEY?: string;
+  /** 비공개 정비구역 DB(GitHub)를 읽는 토큰(선택). 없으면 정비구역 기능만 꺼진다. */
+  JEONGBI_GITHUB_TOKEN?: string;
 }
 
-const REQUIRED: Exclude<keyof Env, 'BLOB_READ_WRITE_TOKEN' | 'DATA_GO_KR_KEY'>[] = [
+const REQUIRED: Exclude<keyof Env, 'BLOB_READ_WRITE_TOKEN' | 'DATA_GO_KR_KEY' | 'JEONGBI_GITHUB_TOKEN'>[] = [
   'VWORLD_KEY',
   'VWORLD_DOMAIN',
   'KAKAO_REST_KEY',
@@ -38,5 +40,7 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
   else if (storeId === '') throw new Error('Missing env: BLOB_READ_WRITE_TOKEN or BLOB_STORE_ID');
   const dataKey = source.DATA_GO_KR_KEY?.trim() ?? '';
   if (dataKey !== '') env.DATA_GO_KR_KEY = dataKey;
+  const jeongbi = source.JEONGBI_GITHUB_TOKEN?.trim() ?? '';
+  if (jeongbi !== '') env.JEONGBI_GITHUB_TOKEN = jeongbi;
   return env;
 }

@@ -14,6 +14,8 @@ interface Props {
   /** 켜면 선택하지 않은 건물 윤곽(옛 건물 등)을 지도에서 숨긴다. */
   hideUnselected?: boolean;
   onPicked?: (lon: number, lat: number) => void;
+  /** 정비구역 경계 등 참고 테두리(누를 수 없음). */
+  outlines?: LonLat[][];
 }
 
 const DEFAULT_CENTER = { lon: 126.978, lat: 37.5665 }; // 서울시청
@@ -25,7 +27,7 @@ const UNSELECTED_STYLE: kakao.maps.PolygonOptions = {
   strokeWeight: 1.5, strokeColor: '#ffffff', strokeOpacity: 0.7, fillColor: '#ffffff', fillOpacity: 0.01,
 };
 
-export default function KakaoMap({ center, buildings, selectedIds, onToggle, drawing, onDrawn, picking = false, onPicked, hideUnselected = false }: Props) {
+export default function KakaoMap({ center, buildings, selectedIds, onToggle, drawing, onDrawn, picking = false, onPicked, hideUnselected = false, outlines }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<kakao.maps.Map | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -111,6 +113,20 @@ export default function KakaoMap({ center, buildings, selectedIds, onToggle, dra
       polygons.clear();
     };
   }, [map, buildings]);
+
+  // 참고 테두리(정비구역 경계)를 그리고, 처음 그릴 때 경계가 다 보이게 맞춘다.
+  useEffect(() => {
+    if (!map || !outlines || outlines.length === 0) return;
+    const lines = outlines.map((r) => new kakao.maps.Polygon({
+      map,
+      path: r.map(([lon, lat]) => new kakao.maps.LatLng(lat, lon)),
+      strokeWeight: 3, strokeColor: '#1e90ff', strokeOpacity: 0.95, strokeStyle: 'dash', fillColor: '#1e90ff', fillOpacity: 0, zIndex: -1,
+    }));
+    const bounds = new kakao.maps.LatLngBounds();
+    for (const r of outlines) for (const [lon, lat] of r) bounds.extend(new kakao.maps.LatLng(lat, lon));
+    map.setBounds(bounds);
+    return () => { for (const l of lines) l.setMap(null); };
+  }, [map, outlines]);
 
   // 선택 상태에 맞춰 모양을 바꾼다.
   useEffect(() => {

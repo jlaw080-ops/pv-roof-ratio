@@ -7,10 +7,11 @@ import { BuildingsModule } from './buildings/buildings.module.js';
 import { ConfigModule } from './config/config.module.js';
 import { ImageryModule } from './imagery/imagery.module.js';
 import { GeocodeModule } from './geocode/geocode.module.js';
+import { DistrictsModule } from './districts/districts.module.js';
 import { RegistryModule } from './registry/registry.module.js';
 
 @Module({
-  imports: [ConfigModule, GeocodeModule, BuildingsModule, ImageryModule, AnalysesModule, BatchesModule, RegistryModule],
+  imports: [ConfigModule, GeocodeModule, BuildingsModule, ImageryModule, AnalysesModule, BatchesModule, RegistryModule, DistrictsModule],
   controllers: [AppController],
   providers: [AppService],
 })

@@ -1,5 +1,5 @@
 import type { Batch, BatchItem, BatchSummary } from './batch';
-import type { AdjustState, AnalysisSummary, AnalysisView, Building } from './types';
+import type { AdjustState, AnalysisSummary, AnalysisView, Building, LonLat } from './types';
 
 const NETWORK_MESSAGE = '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 const BAD_RESPONSE_MESSAGE = '서버 응답을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.';
@@ -136,4 +136,27 @@ export function saveBatchItem(id: string, index: number, item: BatchItem): Promi
 
 export function batchXlsxUrl(id: string): string {
   return apiUrl(`/api/batches/${encodeURIComponent(id)}/export.xlsx`);
+}
+
+/** 정비구역(정비구역 DB). */
+export interface DistrictSummary {
+  id: string; name: string; gu: string; bizType: string; stage: string; owner: string;
+  areaM2: number | null; lotAddress: string; householdsPlanned: number | null;
+  planFloorsAbove: number | null; planFarPct: number | null; contractors: string;
+  center: LonLat | null; hasBoundary?: boolean;
+}
+export interface District extends DistrictSummary { rings: LonLat[][] }
+
+export function searchDistricts(q: string): Promise<DistrictSummary[]> {
+  return request(`/api/districts/search?q=${encodeURIComponent(q)}`);
+}
+export function getDistrict(id: string): Promise<District> {
+  return request(`/api/districts/${encodeURIComponent(id)}`);
+}
+export function getDistrictBuildings(id: string): Promise<{ district: District; buildings: Building[]; defaultSelectedIds: string[] }> {
+  return request(`/api/districts/${encodeURIComponent(id)}/buildings`);
+}
+/** 분석 주소에 붙인 구역 id([SEO-00001])를 읽는다. */
+export function districtIdOf(address: string): string | null {
+  return /\[((?:SEO|GGI)-\d+)\]\s*$/.exec(address)?.[1] ?? null;
 }

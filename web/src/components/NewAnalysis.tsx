@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
-import { ApiError, createAnalysis, geocode, getBuildings } from '../api';
+import { ApiError, createAnalysis, geocode, getBuildings, getDistrictBuildings, type District, type DistrictSummary } from '../api';
 import { DISCLAIMER, IMAGERY_NOTICE } from '../notices';
 import { analysisHash } from '../route';
 import { addManual, toggle } from '../selection';
 import type { Building, LonLat } from '../types';
 import AddressSearch from './AddressSearch';
 import BuildingList from './BuildingList';
+import DistrictCard from './DistrictCard';
+import DistrictSearch from './DistrictSearch';
 import KakaoMap from './KakaoMap';
 
 const RUNNING_MESSAGE = '브이월드 영상을 받아 분석하는 중입니다';
@@ -39,6 +41,31 @@ export default function NewAnalysis() {
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const searchSeq = useRef(0);
+  const [district, setDistrict] = useState<District | null>(null);
+
+  /** 정비구역을 고르면 그 경계 안의 동을 불러와 선택한다. 분석 주소에 구역 id를 붙여 결과 화면에서 다시 찾는다. */
+  async function pickDistrict(d: DistrictSummary) {
+    const seq = ++searchSeq.current;
+    setSearching(true);
+    setSearchError(null);
+    setRunError(null);
+    try {
+      const res = await getDistrictBuildings(d.id);
+      if (seq !== searchSeq.current) return;
+      const c = res.district.center;
+      if (c) setCenter({ lon: c[0], lat: c[1] });
+      setDistrict(res.district);
+      setAddress(`${d.gu} ${d.name} [${d.id}]`);
+      setAddressName(`정비구역 ${d.gu} ${d.name}`);
+      setBuildings(res.buildings);
+      setSelectedIds(res.defaultSelectedIds.filter((id) => res.buildings.some((b) => b.id === id)));
+      setSearched(true);
+    } catch (e) {
+      if (seq === searchSeq.current) setSearchError(messageOf(e));
+    } finally {
+      if (seq === searchSeq.current) setSearching(false);
+    }
+  }
 
   async function search(query: string) {
     const seq = ++searchSeq.current;
@@ -48,6 +75,7 @@ export default function NewAnalysis() {
     try {
       const hit = await geocode(query);
       if (seq !== searchSeq.current) return;
+      setDistrict(null);
       setCenter({ lon: hit.lon, lat: hit.lat });
       setAddressName(hit.addressName);
       setAddress(query);
@@ -129,11 +157,15 @@ export default function NewAnalysis() {
           picking={picking}
           hideUnselected={hideUnselected}
           onPicked={(lon, lat) => void loadMore(lon, lat)}
+          outlines={district?.rings}
         />
         <p className="small-notice">{IMAGERY_NOTICE}</p>
       </section>
       <aside className="workspace__side">
         <AddressSearch onSearch={search} busy={searching} error={searchError} />
+        <DistrictSearch onPick={(d) => void pickDistrict(d)} busy={searching} />
+        {district && <DistrictCard d={district} />}
+        {district && <p className="muted">파란 선이 구역 경계입니다. 경계 안에 가운데가 있는 동을 자동으로 선택했습니다. 빠지거나 더 들어간 동은 지도에서 눌러 고치세요.</p>}
         {addressName && <p className="muted">검색 위치: {addressName}</p>}
         <div className="side-header">
           <h2>건물 선택 {buildings.length > 0 && <span className="muted">({selectedIds.length}/{buildings.length})</span>}</h2>
