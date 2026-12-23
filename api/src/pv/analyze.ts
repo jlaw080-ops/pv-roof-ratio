@@ -2,7 +2,7 @@ import { rasterizePolygon } from '../geo/polygon.js';
 import type { Pt } from '../geo/tile-math.js';
 import { classifyModules, shadowMask, type PvParams, type RgbImage } from './classify.js';
 import { close, dilate, fillHoles, open, open2x2, removeSmallComponents } from './morphology.js';
-import { rectifyComponents } from './rectify.js';
+import { fitArrayRects } from './rectify.js';
 import { removeFlatRegions } from './texture.js';
 
 export interface AnalyzeItem {
@@ -57,9 +57,14 @@ export function analyzeBuildings(
   const moduleAuto = kept.map((v, i) => (v && rawPx[i] ? 1 : 0));
   // 어레이 외곽: 모듈 사이 틈만 메운다(바깥으로 넓히지 않는다: 넓히면 옆 그림자까지 덮는다).
   // 자동 판정 끄기: 모듈·어레이를 모두 비워, 사람이 그린 어레이만 남긴다.
-  const module = autoOff ? new Uint8Array(w * h) : moduleAuto;
+  const moduleAll = autoOff ? new Uint8Array(w * h) : moduleAuto;
   // 들쭉날쭉한 가장자리는 덩어리를 감싸는 직사각형으로 고른다(패널 배열은 대개 직사각형).
-  const array = autoOff ? module : rectifyComponents(fillHoles(close(module, w, h, 5), w, h), w, h);
+  // 어레이 덩어리마다 모듈이 촘촘한 직사각형 하나로 바꾸고, 그 밖의 테두리·돌기와 모듈 픽셀은 뺀다.
+  const fitted = autoOff
+    ? { array: moduleAll, module: moduleAll }
+    : fitArrayRects(fillHoles(close(moduleAll, w, h, 5), w, h), moduleAll, w, h, minPx);
+  const array = fitted.array;
+  const module = fitted.module;
   const shadow = shadowMask(img, p);
   const a2 = mPerPx * mPerPx;
 

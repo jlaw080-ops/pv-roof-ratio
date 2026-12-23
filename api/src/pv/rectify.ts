@@ -63,3 +63,111 @@ function minAreaRect(idx: number[], w: number): { area: number; corners: Pt[] } 
   }
   return best;
 }
+
+/** 행·열의 모듈 밀도가 최댓값의 이 비율 이상인 구간만 어레이 직사각형으로 본다. */
+export const DENSE_FRAC = 0.4;
+
+/**
+ * 어레이 덩어리마다 '실제 모듈 픽셀이 촘촘한' 직사각형 하나로 바꾼다.
+ * 1) 덩어리의 가장 작은 기울어진 직사각형으로 방향을 정한다.
+ * 2) 그 방향으로 모듈 픽셀을 투영해, 열(긴 변 방향)마다·행마다 모듈 수를 센다.
+ * 3) 최댓값의 DENSE_FRAC 이상인 가장 긴 연속 구간을 직사각형의 범위로 삼는다.
+ * 그래서 메운 틈 바깥의 테두리(난간·옥상 가장자리)와 덩어리에 붙은 돌기는 빠진다.
+ * 돌려준 module은 그 직사각형 안의 모듈 픽셀만 남긴다.
+ */
+export function fitArrayRects(array: Uint8Array, module: Uint8Array, w: number, h: number, minPx = 4): { array: Uint8Array; module: Uint8Array } {
+  const outA = new Uint8Array(array.length);
+  const outM = new Uint8Array(array.length);
+  const seen = new Uint8Array(array.length);
+  const stack: number[] = [];
+  const comp: number[] = [];
+  for (let s = 0; s < array.length; s++) {
+    if (!array[s] || seen[s]) continue;
+    comp.length = 0;
+    stack.push(s);
+    seen[s] = 1;
+    while (stack.length) {
+      const i = stack.pop()!;
+      comp.push(i);
+      const x = i % w, y = (i - x) / w;
+      if (x > 0 && array[i - 1] && !seen[i - 1]) { seen[i - 1] = 1; stack.push(i - 1); }
+      if (x < w - 1 && array[i + 1] && !seen[i + 1]) { seen[i + 1] = 1; stack.push(i + 1); }
+      if (y > 0 && array[i - w] && !seen[i - w]) { seen[i - w] = 1; stack.push(i - w); }
+      if (y < h - 1 && array[i + w] && !seen[i + w]) { seen[i + w] = 1; stack.push(i + w); }
+    }
+    const mods = comp.filter((i) => module[i]);
+    if (comp.length < minPx || mods.length < minPx) continue;
+    const { angle } = minAreaRectAngle(comp, w);
+    const c = Math.cos(angle), sn = Math.sin(angle);
+    const U: number[] = [], V: number[] = [];
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (const i of mods) {
+      const x = (i % w) + 0.5, y = Math.floor(i / w) + 0.5;
+      const u = x * c + y * sn, v = -x * sn + y * c;
+      U.push(u); V.push(v);
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+    }
+    const [ua, ub] = denseRange(U, u0, u1);
+    // 행 밀도는 고른 열 구간 안의 모듈로만 센다(돌기가 행 범위를 넓히지 않게).
+    const Vin = V.filter((_, k) => U[k]! >= ua && U[k]! <= ub);
+    const [va, vb] = denseRange(Vin, v0, v1);
+    if (ub - ua < 1 || vb - va < 1) continue;
+    const toXY = (u: number, v: number): Pt => [u * c - v * sn, u * sn + v * c];
+    const pad = 0.5;
+    const corners = [toXY(ua - pad, va - pad), toXY(ub + pad, va - pad), toXY(ub + pad, vb + pad), toXY(ua - pad, vb + pad)];
+    const r = rasterizePolygon(corners, w, h);
+    for (let i = 0; i < r.length; i++) {
+      if (!r[i]) continue;
+      outA[i] = 1;
+      if (module[i]) outM[i] = 1;
+    }
+  }
+  return { array: outA, module: outM };
+}
+
+/** 값들을 1픽셀 칸으로 세어, 최댓값의 DENSE_FRAC 이상인 가장 긴(모듈이 가장 많은) 연속 구간 [a, b]. */
+function denseRange(vals: number[], lo: number, hi: number): [number, number] {
+  const n = Math.max(1, Math.ceil(hi - lo) + 1);
+  const hist = new Float64Array(n);
+  for (const v of vals) hist[Math.min(n - 1, Math.max(0, Math.floor(v - lo)))]++;
+  // 이웃 칸과 고르게(격자선 때문에 한 칸씩 비는 것을 메운다).
+  const sm = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    let s = 0, m = 0;
+    for (let d = -2; d <= 2; d++) if (k + d >= 0 && k + d < n) { s += hist[k + d]!; m++; }
+    sm[k] = s / m;
+  }
+  let max = 0;
+  for (const v of sm) if (v > max) max = v;
+  const th = max * DENSE_FRAC;
+  let best: [number, number] = [0, n - 1], bestSum = -1;
+  for (let k = 0; k < n;) {
+    if (sm[k]! < th) { k++; continue; }
+    let j = k, sum = 0;
+    while (j < n && sm[j]! >= th) { sum += hist[j]!; j++; }
+    if (sum > bestSum) { bestSum = sum; best = [k, j - 1]; }
+    k = j;
+  }
+  // 고르게 한 탓에 넓어진 끝의 빈 칸은 뺀다.
+  let [a, b] = best;
+  while (a < b && hist[a] === 0) a++;
+  while (b > a && hist[b] === 0) b--;
+  // 칸 k는 픽셀 중심 lo+k 근처. 범위는 첫 칸·끝 칸의 중심(가장자리는 호출하는 쪽이 반 칸씩 넓힌다).
+  return [lo + a, lo + b];
+}
+
+function minAreaRectAngle(idx: number[], w: number): { angle: number } {
+  let bestA = 0, best = Infinity;
+  for (let deg = 0; deg < 90; deg++) {
+    const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const i of idx) {
+      const x = (i % w) + 0.5, y = Math.floor(i / w) + 0.5;
+      const u = x * c + y * s, v = -x * s + y * c;
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+    }
+    const area = (u1 - u0) * (v1 - v0);
+    if (area < best) { best = area; bestA = a; }
+  }
+  return { angle: bestA };
+}

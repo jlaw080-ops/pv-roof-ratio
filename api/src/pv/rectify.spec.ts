@@ -35,3 +35,19 @@ describe('rectifyComponents', () => {
     expect(count(r)).toBeLessThan(24 * 8 * 1.2);
   });
 });
+
+describe('fitArrayRects', () => {
+  it('모듈이 촘촘한 직사각형만 남기고, 메운 테두리와 붙은 돌기는 뺀다', async () => {
+    const { fitArrayRects } = await import('./rectify.js');
+    const module = new Uint8Array(W * H);
+    for (let y = 10; y < 20; y++) for (let x = 5; x < 30; x++) if ((x + y) % 4 !== 0) module[y * W + x] = 1; // 격자 무늬 어레이 25×10
+    const array = new Uint8Array(W * H);
+    for (let y = 8; y < 22; y++) for (let x = 3; x < 32; x++) array[y * W + x] = 1; // 테두리 2칸까지 메워진 덩어리
+    for (let y = 22; y < 32; y++) for (let x = 10; x < 13; x++) { array[y * W + x] = 1; if (y % 2) module[y * W + x] = 1; } // 아래로 붙은 돌기
+    const r = fitArrayRects(array, module, W, H);
+    expect(count(r.array)).toBe(250);
+    expect(r.array[25 * W + 11]).toBe(0); // 돌기 제거
+    expect(r.array[9 * W + 4]).toBe(0); // 테두리 제거
+    expect(r.module[25 * W + 11]).toBe(0);
+  });
+});
