@@ -81,6 +81,7 @@ export function fitArrayRects(array: Uint8Array, module: Uint8Array, w: number, 
   const seen = new Uint8Array(array.length);
   const stack: number[] = [];
   const comp: number[] = [];
+  const rects: number[][] = [];
   for (let s = 0; s < array.length; s++) {
     if (!array[s] || seen[s]) continue;
     comp.length = 0;
@@ -116,44 +117,67 @@ export function fitArrayRects(array: Uint8Array, module: Uint8Array, w: number, 
     const pad = 0.5;
     const corners = [toXY(ua - pad, va - pad), toXY(ub + pad, va - pad), toXY(ub + pad, vb + pad), toXY(ua - pad, vb + pad)];
     const r = rasterizePolygon(corners, w, h);
-    for (let i = 0; i < r.length; i++) {
-      if (!r[i]) continue;
+    const px: number[] = [];
+    for (let i = 0; i < r.length; i++) if (r[i]) px.push(i);
+    if (px.length > 0) rects.push(px);
+  }
+  // 큰 직사각형부터 칠한다. 더 큰 직사각형에 닿거나 겹치는 작은 직사각형(그 30% 미만)은
+  // 어레이 옆에 붙은 난간·옆벽 조각이라 버린다(테두리에 튀어나온 부분이 생기지 않게).
+  rects.sort((a, b) => b.length - a.length);
+  const label = new Int32Array(array.length);
+  const sizes: number[] = [];
+  rects.forEach((px, k) => {
+    let touch = 0;
+    for (const i of px) {
+      const x = i % w;
+      for (const j of [i, i - 1, i + 1, i - w, i + w]) {
+        if (j < 0 || j >= label.length || (j === i - 1 && x === 0) || (j === i + 1 && x === w - 1)) continue;
+        const l = label[j]!;
+        if (l && sizes[l - 1]! > touch) touch = sizes[l - 1]!;
+      }
+    }
+    sizes.push(px.length);
+    if (touch > 0 && px.length < SIDE_PIECE_FRAC * touch) return;
+    for (const i of px) {
+      if (!label[i]) label[i] = k + 1;
       outA[i] = 1;
       if (module[i]) outM[i] = 1;
     }
-  }
+  });
   return { array: outA, module: outM };
 }
+
+/** 큰 어레이에 붙은 직사각형이 그 넓이의 이 비율보다 작으면 버린다. */
+export const SIDE_PIECE_FRAC = 0.3;
 
 /** 값들을 1픽셀 칸으로 세어, 최댓값의 DENSE_FRAC 이상인 가장 긴(모듈이 가장 많은) 연속 구간 [a, b]. */
 function denseRange(vals: number[], lo: number, hi: number): [number, number] {
   const n = Math.max(1, Math.ceil(hi - lo) + 1);
   const hist = new Float64Array(n);
   for (const v of vals) hist[Math.min(n - 1, Math.max(0, Math.floor(v - lo)))]++;
-  // 이웃 칸과 고르게(격자선 때문에 한 칸씩 비는 것을 메운다).
-  const sm = new Float64Array(n);
+  // 최댓값은 이웃 칸과 고르게 한 값으로(격자선 때문에 한 칸씩 빈 열이 최댓값을 흔들지 않게).
+  let max = 0;
   for (let k = 0; k < n; k++) {
     let s = 0, m = 0;
-    for (let d = -2; d <= 2; d++) if (k + d >= 0 && k + d < n) { s += hist[k + d]!; m++; }
-    sm[k] = s / m;
+    for (let d = -1; d <= 1; d++) if (k + d >= 0 && k + d < n) { s += hist[k + d]!; m++; }
+    if (s / m > max) max = s / m;
   }
-  let max = 0;
-  for (const v of sm) if (v > max) max = v;
   const th = max * DENSE_FRAC;
+  // 기준 이상인 칸들을 잇되, 기준 미만 칸이 MAX_GAP개 이하로 끼어 있으면(격자선) 한 구간으로 본다.
+  const MAX_GAP = 2;
   let best: [number, number] = [0, n - 1], bestSum = -1;
   for (let k = 0; k < n;) {
-    if (sm[k]! < th) { k++; continue; }
-    let j = k, sum = 0;
-    while (j < n && sm[j]! >= th) { sum += hist[j]!; j++; }
-    if (sum > bestSum) { bestSum = sum; best = [k, j - 1]; }
-    k = j;
+    if (hist[k]! < th) { k++; continue; }
+    let j = k, last = k, sum = 0, gap = 0;
+    while (j < n) {
+      if (hist[j]! >= th) { last = j; gap = 0; } else if (++gap > MAX_GAP) break;
+      sum += hist[j]!;
+      j++;
+    }
+    if (sum > bestSum) { bestSum = sum; best = [k, last]; }
+    k = last + 1;
   }
-  // 고르게 한 탓에 넓어진 끝의 빈 칸은 뺀다.
-  let [a, b] = best;
-  while (a < b && hist[a] === 0) a++;
-  while (b > a && hist[b] === 0) b--;
-  // 칸 k는 픽셀 중심 lo+k 근처. 범위는 첫 칸·끝 칸의 중심(가장자리는 호출하는 쪽이 반 칸씩 넓힌다).
-  return [lo + a, lo + b];
+  return [lo + best[0], lo + best[1]];
 }
 
 function minAreaRectAngle(idx: number[], w: number): { angle: number } {

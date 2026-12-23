@@ -51,3 +51,17 @@ describe('fitArrayRects', () => {
     expect(r.module[25 * W + 11]).toBe(0);
   });
 });
+
+describe('fitArrayRects 붙은 조각', () => {
+  it('큰 어레이 옆에 붙은 작은 직사각형은 버리고, 떨어진 작은 어레이는 남긴다', async () => {
+    const { fitArrayRects } = await import('./rectify.js');
+    const m = new Uint8Array(W * H);
+    for (let y = 5; y < 15; y++) for (let x = 5; x < 30; x++) m[y * W + x] = 1; // 큰 어레이 250
+    for (let y = 15; y < 19; y++) for (let x = 14; x < 18; x++) m[y * W + x] = 1; // 아래에 붙은 조각 16
+    for (let y = 30; y < 34; y++) for (let x = 5; x < 10; x++) m[y * W + x] = 1; // 떨어진 작은 어레이 20
+    const r = fitArrayRects(m, m, W, H);
+    expect(r.array[16 * W + 15]).toBe(0);
+    expect(r.array[31 * W + 6]).toBe(1);
+    expect(count(r.array)).toBe(270);
+  });
+});
