@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { getRegistry, type RegistryView } from '../api';
 import { m2, pct } from '../format';
 import type { AnalysisView } from '../types';
 import BuildingTable from './BuildingTable';
@@ -16,6 +18,8 @@ interface Props {
 
 export default function ResultsPanel({ view, excludedIds, offImageIds, sensitivity, recalculating, error, onSensitivity, onToggle, truth }: Props) {
   const t = view.totals;
+  const reg = useRegistry(view, excludedIds);
+  const regM2 = reg.data && reg.data.archAreaM2 > 0 ? reg.data.archAreaM2 : 0;
   return (
     <div className="results-panel">
       <section className="totals">
@@ -34,6 +38,25 @@ export default function ResultsPanel({ view, excludedIds, offImageIds, sensitivi
           {(t.detectAreaM2 ?? 0) > 0 && <> (그중 찾을 범위에서 찾음 {m2(t.detectAreaM2 ?? 0)}, 분모 제외)</>}
           {(t.erasedAreaM2 ?? 0) > 0 && <> (오인식 지움 −{m2(t.erasedAreaM2)})</>} · 모듈 픽셀 면적 {m2(t.moduleAreaM2)}
         </p>
+        <table className="ratio-table">
+          <thead><tr><th>분모</th><th>면적</th><th>어레이 외곽 기준</th><th>모듈 픽셀 기준(하한)</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>분모 합(선택한 동)</td><td>{m2(t.denominatorM2)}</td>
+              <td>{pct(t.ratioArray)}</td><td>{pct(t.ratioModule)}</td>
+            </tr>
+            <tr>
+              <td>실제 건축면적(건축물대장{reg.data?.source === 'recap' ? ' 총괄표제부' : reg.data?.source === 'titles' ? ' 동별 합계' : ''})</td>
+              <td>{reg.loading ? '조회 중' : regM2 > 0 ? m2(regM2) : reg.error ? '조회 실패' : '대장 없음'}</td>
+              <td>{regM2 > 0 ? pct(t.arrayAreaM2 / regM2) : '—'}</td>
+              <td>{regM2 > 0 ? pct(t.moduleAreaM2 / regM2) : '—'}</td>
+            </tr>
+          </tbody>
+        </table>
+        {reg.data && regM2 > 0 && (
+          <p className="small">대장 지번 {reg.data.jibun} · 주건축물 {reg.data.mainCount}동{reg.data.titlesSumM2 > 0 && reg.data.source === 'recap' ? ` · 동별 표제부 합계 ${m2(reg.data.titlesSumM2)}` : ''}</p>
+        )}
+        {reg.error && <p className="small">{reg.error}</p>}
         {recalculating && <p className="progress">다시 계산 중</p>}
         {error && <p className="error">{error}</p>}
         <p className="small-notice">{view.disclaimer}</p>
@@ -66,4 +89,26 @@ export default function ResultsPanel({ view, excludedIds, offImageIds, sensitivi
       <BuildingTable results={view.results} excludedIds={excludedIds} offImageIds={offImageIds} imageCheck={view.imageCheck} onToggle={onToggle} />
     </div>
   );
+}
+
+/** 단지(주소 필지)의 건축물대장 건축면적. 주소로 못 찾으면 선택한 동 윤곽의 가운데 좌표가 놓인 필지로 찾는다. */
+function useRegistry(view: AnalysisView, excludedIds: string[]): { loading: boolean; data: RegistryView | null; error: string | null } {
+  const [st, setSt] = useState<{ key: string; data: RegistryView | null; error: string | null } | null>(null);
+  const key = view.id;
+  useEffect(() => {
+    let alive = true;
+    const sel = view.buildings.filter((b) => !excludedIds.includes(b.id));
+    const pts = (sel.length ? sel : view.buildings).flatMap((b) => b.ring);
+    const lon = pts.length ? pts.reduce((s, p) => s + p[0], 0) / pts.length : null;
+    const lat = pts.length ? pts.reduce((s, p) => s + p[1], 0) / pts.length : null;
+    getRegistry(view.address, lon, lat).then(
+      (data) => alive && setSt({ key, data, error: null }),
+      (e: unknown) => alive && setSt({ key, data: null, error: e instanceof Error ? e.message : '건축물대장 조회 실패' }),
+    );
+    return () => { alive = false; };
+    // 분석이 바뀔 때만 다시 조회한다(동 선택을 바꿀 때마다 부르지 않게).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  if (!st || st.key !== key) return { loading: true, data: null, error: null };
+  return { loading: false, data: st.data, error: st.error };
 }
