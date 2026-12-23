@@ -255,6 +255,14 @@ describe('markDemolished', () => {
     expect(out.find((b) => b.id === 'gone')!.likelyDemolished).toBe(true);
   });
 
+  it('새 동과 조금 겹치는 옛 건물은 새 동 윤곽에 밀려 철거 추정이 된다', () => {
+    const neu = bld('new', sq(127, 37.5, 0.0004));
+    const old = bld('old', sq(127.0003, 37.5003, 0.0002)); // 새 동 모서리에 걸친 옛 건물
+    const out = markDemolished([neu, old], [sq(127, 37.5, 0.0004)]);
+    expect(out[0]!.likelyDemolished).toBeUndefined();
+    expect(out[1]!.likelyDemolished).toBe(true);
+  });
+
   it('최신 윤곽을 하나도 못 받으면 아무것도 표시하지 않는다', () => {
     const out = markDemolished([bld('a', sq(127, 37.5))], []);
     expect(out[0]!.likelyDemolished).toBeUndefined();

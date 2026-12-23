@@ -128,25 +128,31 @@ function overlapM2(a: LonLat[], b: LonLat[]): number {
 }
 
 /**
- * 도로명주소 건물(최신)과 겹치지 않는 윤곽에 likelyDemolished를 붙인다.
- * 겹침 판단: 서로의 꼭짓점 평균이 상대 안에 있거나, 겹친 넓이가 작은 쪽의 30% 이상.
+ * 도로명주소 건물(최신) 윤곽마다 가장 잘 맞는(겹침 비율 IoU가 가장 큰) 건물정보 윤곽 하나만 '현존'으로 본다.
+ * 어느 최신 윤곽에도 짝이 되지 못한(IoU < 0.3) 윤곽에 likelyDemolished를 붙인다.
+ * 새 단지 동과 조금 겹치는 옛 건물은 새 동 윤곽에 밀려 철거 추정이 된다.
  * 최신 윤곽을 하나도 못 받았으면(레이어 오류·빈 지역) 아무것도 표시하지 않는다.
  */
-export function markDemolished(buildings: Building[], current: LonLat[][]): Building[] {
+export function markDemolished(buildings: Building[], current: LonLat[][], minIou = 0.3): Building[] {
   if (current.length === 0) return buildings;
-  const boxes = current.map((r) => bboxOfRings([r])!);
-  return buildings.map((b) => {
-    const bb = bboxOfRings([b.ring])!;
-    const c = vertexMean(b.ring);
-    const bArea = safeArea(b.ring);
-    const alive = current.some((r, i) => {
-      const x = boxes[i]!;
-      if (x.maxLon < bb.minLon || x.minLon > bb.maxLon || x.maxLat < bb.minLat || x.minLat > bb.maxLat) return false;
-      if (pointInRing(c, r) || pointInRing(vertexMean(r), b.ring)) return true;
-      return overlapM2(b.ring, r) >= 0.3 * Math.min(bArea, safeArea(r));
+  const bBoxes = buildings.map((b) => bboxOfRings([b.ring])!);
+  const bAreas = buildings.map((b) => safeArea(b.ring));
+  const alive = new Set<number>();
+  for (const r of current) {
+    const x = bboxOfRings([r])!;
+    const rArea = safeArea(r);
+    let best = -1, bestIou = minIou;
+    buildings.forEach((_, k) => {
+      const bb = bBoxes[k]!;
+      if (x.maxLon < bb.minLon || x.minLon > bb.maxLon || x.maxLat < bb.minLat || x.minLat > bb.maxLat) return;
+      const inter = overlapM2(buildings[k]!.ring, r);
+      if (inter <= 0) return;
+      const iou = inter / (bAreas[k]! + rArea - inter);
+      if (iou > bestIou) { bestIou = iou; best = k; }
     });
-    return alive ? b : { ...b, likelyDemolished: true };
-  });
+    if (best >= 0) alive.add(best);
+  }
+  return buildings.map((b, k) => (alive.has(k) ? b : { ...b, likelyDemolished: true }));
 }
 
 /** 사용승인일 비교용: 빈 값은 가장 최근. */
