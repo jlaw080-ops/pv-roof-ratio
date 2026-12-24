@@ -65,3 +65,32 @@ describe('fitArrayRects 붙은 조각', () => {
     expect(count(r.array)).toBe(270);
   });
 });
+
+describe('fitArrayRects ㄷ자 덩어리', () => {
+  const w = 160, h = 140;
+  /** 30도 돌아간 옥상: 가운데 빈 헬기장을 앞·왼쪽·오른쪽 어레이가 둘러싸고 서로 붙어 있다. */
+  function helipadRoof(deg: number) {
+    const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    const m = new Uint8Array(w * h), parts = [0, 0, 0], total = [0, 0, 0];
+    const part = (x: number, y: number) => {
+      const u = (x - 80) * c + (y - 70) * s, v = -(x - 80) * s + (y - 70) * c;
+      if (Math.abs(u) > 45) return -1;
+      if (v >= 5 && v < 35) return 0;
+      if (v < 5 && v > -35 && u < -25) return 1;
+      if (v < 5 && v > -20 && u > 25) return 2;
+      return -1;
+    };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (part(x, y) >= 0) { m[y * w + x] = 1; total[part(x, y)]++; }
+    return { m, part, parts, total };
+  }
+
+  it.each([0, 17, 30])('%i도 기울어져도 어레이 셋을 모두 남기고 가운데 헬기장은 덮지 않는다', async (deg) => {
+    const { fitArrayRects } = await import('./rectify.js');
+    const { m, part, parts, total } = helipadRoof(deg);
+    const { array } = fitArrayRects(m, m, w, h, 100);
+    let outside = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (array[y * w + x]) { const k = part(x, y); if (k >= 0) parts[k]++; else outside++; }
+    for (const k of [0, 1, 2]) expect(parts[k] / total[k]).toBeGreaterThan(0.85);
+    expect(outside / count(m)).toBeLessThan(0.08);
+  });
+});

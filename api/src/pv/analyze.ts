@@ -3,7 +3,7 @@ import type { Pt } from '../geo/tile-math.js';
 import { classifyModules, shadowMask, type PvParams, type RgbImage } from './classify.js';
 import { close, fillHoles, open, open2x2, removeSmallComponents } from './morphology.js';
 import { fitArrayRects } from './rectify.js';
-import { removeFlatRegions, removeGridless } from './texture.js';
+import { removeFlatRegions, removeGreenRoof, removeGridless } from './texture.js';
 
 export interface AnalyzeItem {
   id: string; ringPx: Pt[]; denominatorM2: number;
@@ -55,7 +55,8 @@ export function analyzeBuildings(
   const rawPx = classifyModules(img, p).map((v, i) => (v && search[i] ? 1 : 0));
   // 모듈 칸 사이 어두운 격자선 때문에 판정이 칸 단위로 쪼개지면 뒤의 '가는 띠 지우기'에서 통째로 사라진다.
   // 먼저 3픽셀 닫기로 격자선 틈을 메운다(수색로 300: 이 단계 없이는 대부분의 어레이가 빠졌다).
-  const raw = close(rawPx, w, h, 3);
+  // 그보다 앞서 녹색 방수 옥상을 지운다. 모듈 색과 가까워 어두운 부분이 어레이로 잡혔다(양재대로 1300의 301~304동).
+  const raw = close(removeGreenRoof(rawPx, img, mPerPx), w, h, 3);
   const minPx = Math.ceil(p.minBlobM2 / (mPerPx * mPerPx));
   // 색은 맞아도 무늬 없는 평평한 면(짙은 청회색 지붕 등)은 태양광이 아니므로 지운다.
   // 색과 밝기 변화는 비슷해도 모듈 격자선이 없는 면(난간·승강기탑 그늘)도 지운다.

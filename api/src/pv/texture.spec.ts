@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RgbImage } from './classify.js';
-import { localStd, removeFlatRegions, removeGridless } from './texture.js';
+import { localStd, removeFlatRegions, removeGreenRoof, removeGridless } from './texture.js';
 
 const W = 64;
 const H = 32;
@@ -61,6 +61,19 @@ describe('removeGridless', () => {
   it('격자선이 있는 패널은 두고, 격자선이 없는 그늘은 지운다', () => {
     const { img, mask } = panelAndShade();
     const out = removeGridless(mask, img, mPerPx);
+    expect(out[10 * W + 12]).toBe(1);
+    expect(out[10 * W + 48]).toBe(0);
+    expect(mask[10 * W + 48]).toBe(1); // 입력은 바꾸지 않는다
+  });
+});
+
+describe('removeGreenRoof', () => {
+  it('초록이 파랑보다 뚜렷이 강한 옥상은 지우고, 태양광 색은 둔다', () => {
+    const data = new Uint8Array(W * H * 3);
+    // 왼쪽: 태양광(양재대로 1300의 103동 평균색), 오른쪽: 어두운 녹색 방수 옥상(301동)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data.set(x < 32 ? [68, 93, 88] : [58, 90, 74], 3 * (y * W + x));
+    const mask = new Uint8Array(W * H).fill(1);
+    const out = removeGreenRoof(mask, { width: W, height: H, data }, 0.24);
     expect(out[10 * W + 12]).toBe(1);
     expect(out[10 * W + 48]).toBe(0);
     expect(mask[10 * W + 48]).toBe(1); // 입력은 바꾸지 않는다

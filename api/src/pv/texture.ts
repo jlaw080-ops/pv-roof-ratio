@@ -143,3 +143,53 @@ export function removeGridless(mask: Uint8Array, img: RgbImage, mPerPx: number, 
   }
   return out;
 }
+
+/**
+ * 녹색 방수 옥상 지우기.
+ *
+ * 녹색 방수 옥상은 어두우면 모듈 색 기준을 통과하지만 초록이 파랑보다 뚜렷하게 강하다.
+ * 판정된 픽셀의 (초록 − 파랑)은 태양광이 있는 5개 단지에서 가운뎃값 2~5(90%가 12 이하)였고,
+ * 양재대로 1300의 녹색 옥상 9곳은 가운뎃값 12~16이었다. 픽셀 하나는 영상 압축 때문에 흔들리므로 주변 평균으로 본다.
+ */
+export interface GreenOptions {
+  /** 주변 판정 픽셀의 (초록 − 파랑) 평균이 이보다 크면 지운다. */
+  maxGreenMinusBlue?: number;
+  /** 평균을 내는 창의 한 변(m). */
+  windowM?: number;
+}
+
+export function removeGreenRoof(mask: Uint8Array, img: RgbImage, mPerPx: number, opts: GreenOptions = {}): Uint8Array {
+  const max = opts.maxGreenMinusBlue ?? 9;
+  const r = Math.max(1, Math.round((opts.windowM ?? 3) / mPerPx / 2));
+  const { width: w, height: h, data } = img;
+  const W1 = w + 1;
+  const count = new Int32Array(W1 * (h + 1));
+  const green = new Int32Array(W1 * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let rowCount = 0;
+    let rowGreen = 0;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (mask[i]) {
+        rowCount++;
+        rowGreen += data[3 * i + 1] - data[3 * i + 2];
+      }
+      const j = (y + 1) * W1 + x + 1;
+      count[j] = count[j - W1] + rowCount;
+      green[j] = green[j - W1] + rowGreen;
+    }
+  }
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const top = Math.max(0, y - r) * W1;
+    const bottom = Math.min(h, y + r + 1) * W1;
+    for (let x = 0; x < w; x++) {
+      if (!mask[y * w + x]) continue;
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(w, x + r + 1);
+      const inWindow = (s: Int32Array) => s[bottom + x1] - s[top + x1] - s[bottom + x0] + s[top + x0];
+      if (inWindow(green) <= max * inWindow(count)) out[y * w + x] = 1;
+    }
+  }
+  return out;
+}

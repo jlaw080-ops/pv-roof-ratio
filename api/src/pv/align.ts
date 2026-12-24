@@ -40,13 +40,21 @@ const SIDE_WEIGHT = 0.35;
 const BOUNDARY_STEP = 2;
 const COARSE_STEP = 3;
 const MAX_CANDIDATES = 15;
-/** 100px 옮길 때마다 깎는 점수. */
-const DISTANCE_PENALTY = 0.045;
+/**
+ * 100px 옮길 때마다 깎는 점수. 큰 동은 고층이라 멀리 밀리는 일이 흔해 조금만 깎고,
+ * 어린이집·경로당 같은 작은 건물은 낮아서 멀리 밀리지 않으므로 더 깎는다.
+ */
+const DISTANCE_PENALTY = 0.03;
+const SMALL_DISTANCE_PENALTY = 0.045;
+/** 둘레가 이보다 짧으면(약 120m, z19) 작은 건물로 본다. */
+const SMALL_PERIMETER_PX = 500;
 /** 가까운 동들과 밀린 방향이 맞을 때 더하는 점수의 최댓값. */
 const NEIGHBOR_WEIGHT = 0.2;
 /** 이웃의 영향이 줄어드는 거리(px)와, 이웃 방향에서 옆으로 벗어나도 되는 정도(px). */
 const NEIGHBOR_SIGMA = 250;
 const DIRECTION_SIGMA = 12;
+/** 멀리 밀린 동일수록 방향이 같은 각도만큼 달라도 옆으로 더 많이 벗어나므로, 밀린 거리의 이 비율까지는 봐준다. */
+const DIRECTION_SLOPE = 0.2;
 const NEIGHBOR_ROUNDS = 5;
 /** 옮긴 자리의 점수가 이보다 낮으면 옥상을 찾지 못한 것으로 보고 옮기지 않는다. */
 const ACCEPT_SCORE = 0.45;
@@ -102,6 +110,7 @@ interface Candidate { pos: Pt; score: number }
  */
 function findCandidates(ring: Pt[], f: Field, R: number): Candidate[] {
   const { w, h, gx, gy } = f;
+  const penalty = perimeter(ring) < SMALL_PERIMETER_PX ? SMALL_DISTANCE_PENALTY : DISTANCE_PENALTY;
   const xs = ring.map((p) => p[0]);
   const ys = ring.map((p) => p[1]);
   const pad = R + COARSE_STEP + 1;
@@ -157,7 +166,7 @@ function findCandidates(ring: Pt[], f: Field, R: number): Candidate[] {
     const move = dy * W + dx;
     let sum = 0;
     for (const { map, points } of layers) for (let i = 0; i < points.length; i++) sum += map[points[i] + move];
-    return sum / total / EDGE_CAP - (DISTANCE_PENALTY * Math.hypot(dx, dy)) / 100;
+    return sum / total / EDGE_CAP - (penalty * Math.hypot(dx, dy)) / 100;
   };
 
   const half = Math.floor(R / COARSE_STEP);
@@ -222,7 +231,7 @@ function neighborSupport(me: Movable, pos: Pt, all: Movable[]): number {
     const along = (pos[0] * ux + pos[1] * uy) / len;
     const across = (pos[0] * uy - pos[1] * ux) / len;
     // 이웃과 높이가 달라 밀린 거리는 다를 수 있으니 주로 방향을 본다. 반대쪽으로 간 만큼은 벗어난 것으로 친다.
-    const off = Math.hypot(across, Math.min(0, along)) / DIRECTION_SIGMA;
+    const off = Math.hypot(across, Math.min(0, along)) / Math.max(DIRECTION_SIGMA, DIRECTION_SLOPE * Math.hypot(pos[0], pos[1]));
     // 거의 안 움직인 후보는 어느 방향과도 어긋나지 않으므로 절반만 인정한다. 그러지 않으면 고층 동이 옆벽 아래에 머문다.
     const reach = 0.5 + 0.5 * Math.min(1, Math.max(0, along) / (0.6 * len));
     sum += wgt * reach * Math.exp((-off * off) / 2);
