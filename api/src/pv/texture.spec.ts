@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RgbImage } from './classify.js';
-import { localStd, removeFlatRegions } from './texture.js';
+import { localStd, removeFlatRegions, removeGridless } from './texture.js';
 
 const W = 64;
 const H = 32;
@@ -37,5 +37,32 @@ describe('removeFlatRegions', () => {
   it('모듈 픽셀이 없는 칸은 그대로 0', () => {
     const out = removeFlatRegions(new Uint8Array(W * H), scene());
     expect(out.every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe('removeGridless', () => {
+  const mPerPx = 0.24;
+  /** 왼쪽: 밝은 격자선이 있는 패널, 오른쪽: 색은 같지만 격자선 없이 서서히 밝아지는 그늘. */
+  function panelAndShade(): { img: RgbImage; mask: Uint8Array } {
+    const data = new Uint8Array(W * H * 3);
+    const mask = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const line = x % 5 === 0 || y % 7 === 0;
+        const g = Math.round((x - 34) * 3);
+        const c = x < 30 ? (line ? [120, 135, 135] : [60, 85, 82]) : [40 + g, 62 + g, 60 + g];
+        data.set(x >= 30 && x < 34 ? [116, 114, 88] : c, 3 * (y * W + x));
+        if (y >= 4 && y < 28 && ((x >= 2 && x < 28) || (x >= 36 && x < 62))) mask[y * W + x] = 1;
+      }
+    }
+    return { img: { width: W, height: H, data }, mask };
+  }
+
+  it('격자선이 있는 패널은 두고, 격자선이 없는 그늘은 지운다', () => {
+    const { img, mask } = panelAndShade();
+    const out = removeGridless(mask, img, mPerPx);
+    expect(out[10 * W + 12]).toBe(1);
+    expect(out[10 * W + 48]).toBe(0);
+    expect(mask[10 * W + 48]).toBe(1); // 입력은 바꾸지 않는다
   });
 });
