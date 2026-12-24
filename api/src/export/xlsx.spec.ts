@@ -45,8 +45,8 @@ describe('buildWorkbook', () => {
     const ws = (await load(v)).getWorksheet('용량·신재생비율')!;
     expect(ws.getCell('A7').value).toBe('추정 설치 용량(kW)');
     expect(ws.getCell('B7').value).toMatchObject({ formula: 'B2*B3/COS(RADIANS(B6))*B4/B5/1000', result: v.energy.array.capacityKw });
-    expect(ws.getCell('A15').value).toBe('신재생에너지 설치비율(태양광만)');
-    expect(ws.getCell('B15').result).toBeCloseTo(v.energy.array.ratio!, 9);
+    expect(ws.getCell('A16').value).toBe('신재생에너지 설치비율(태양광만)');
+    expect(ws.getCell('B16').result).toBeCloseTo(v.energy.array.ratio!, 9);
     expect(ws.getCell('D12').value).toContain('공동주택');
   });
 

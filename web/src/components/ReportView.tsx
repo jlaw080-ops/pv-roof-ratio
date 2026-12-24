@@ -177,9 +177,10 @@ function EnergyReport({ energy }: { energy: EnergyView }) {
         <tbody>
           <tr><th>모듈 가정</th><td>{i.moduleW}W, {i.moduleLongMm} × {i.moduleShortMm}mm ({energy.wattPerM2.toFixed(1)} W/㎡), 점유율 {i.fillPct}%, 경사각 {i.tiltDeg > 0 ? `${i.tiltDeg}°` : '보정 안 함'}</td></tr>
           <tr><th>연면적(주차장 제외)</th><td>{i.floorAreaM2 === null ? '입력하지 않음' : `${m2(i.floorAreaM2)} (${i.floorSource === 'registry' ? '건축물대장' : '직접 입력'})`}</td></tr>
-          <tr><th>단위 에너지사용량</th><td>{energy.unitUseKwh === null ? '입력하지 않음' : `${energy.unitUseKwh} kWh/㎡·yr`} {use}</td></tr>
+          <tr><th>계수 기준일</th><td>{i.baseDate ? `${i.baseDate} (사업시행인가 신청일)` : '현행 계수'}</td></tr>
+          <tr><th>단위 에너지사용량</th><td>{energy.unitUseKwh === null ? '입력하지 않음' : `${energy.unitUseKwh} kWh/㎡·yr`} {use}{energy.useFactor !== 1 ? ` × 용도별 보정계수 ${energy.useFactor}` : ''}</td></tr>
           <tr><th>지역계수</th><td>{energy.regionFactor === null ? '고르지 않음' : `${energy.regionFactor.toFixed(2)} (${i.regionKey})`}</td></tr>
-          {basis && <tr><th>태양광 생산량 기준</th><td>{basis.pvYield.toLocaleString('en-US')} kWh/kW·yr × 보정계수 {basis.pvFactor} (고정식)</td></tr>}
+          {basis && <tr><th>태양광 생산량 기준</th><td>{basis.pvYield.toLocaleString('en-US')} kWh/kW·yr × 보정계수 {energy.pvFactor ?? '자료 없음'} (고정식)</td></tr>}
         </tbody>
       </table>
       <ul className="report__list">{energy.notes.map((n) => <li key={n}>{n}</li>)}</ul>
