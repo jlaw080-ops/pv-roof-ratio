@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { districtIdOf, getDistrict, getRegistry, type District, type RegistryView } from '../api';
 import DistrictCard from './DistrictCard';
 import { m2, pct } from '../format';
-import type { AnalysisView } from '../types';
+import type { AnalysisView, EnergyView } from '../types';
 import BuildingTable from './BuildingTable';
+import EnergySection from './EnergySection';
 
 interface Props {
   view: AnalysisView;
@@ -14,10 +15,11 @@ interface Props {
   error: string | null;
   onSensitivity: (n: number) => void;
   onToggle: (id: string) => void;
+  onEnergy: (e: EnergyView) => void;
   truth: { enabled: boolean; areaM2: number; count: number } | null;
 }
 
-export default function ResultsPanel({ view, excludedIds, offImageIds, sensitivity, recalculating, error, onSensitivity, onToggle, truth }: Props) {
+export default function ResultsPanel({ view, excludedIds, offImageIds, sensitivity, recalculating, error, onSensitivity, onToggle, onEnergy, truth }: Props) {
   const t = view.totals;
   const reg = useRegistry(view, excludedIds);
   const district = useDistrict(view.address);
@@ -65,6 +67,8 @@ export default function ResultsPanel({ view, excludedIds, offImageIds, sensitivi
         {error && <p className="error">{error}</p>}
         <p className="small-notice">{view.disclaimer}</p>
       </section>
+
+      {view.energy && <EnergySection analysisId={view.id} energy={view.energy} registry={reg} onEnergy={onEnergy} />}
 
       <section className="sensitivity">
         <label htmlFor="sensitivity">판정 민감도 ({sensitivity > 0 ? `+${sensitivity}` : sensitivity})</label>

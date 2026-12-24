@@ -144,3 +144,11 @@ button.link { background: none; border: none; padding: 0; color: #1a5fb4; cursor
 button.link:disabled { color: #999; cursor: default; }
 .district-card { border: 1px solid #ddd; border-radius: 6px; padding: 8px 10px; margin: 8px 0; font-size: 14px; }
 .district-card table td { padding: 1px 8px 1px 0; }
+.energy { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); padding-top: 12px; }
+.energy h3 { margin: 0; font-size: 16px; }
+.energy summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.energy__grid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; align-items: center; margin: 8px 0; font-size: 13px; }
+.energy__grid select { max-width: 100%; min-width: 0; }
+.energy__num { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.energy__num input { width: 120px; text-align: right; }
+.energy__num input[aria-invalid='true'] { border-color: #c0392b; }

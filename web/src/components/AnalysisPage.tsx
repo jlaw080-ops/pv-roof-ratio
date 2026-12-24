@@ -4,7 +4,7 @@ import { ApiError, apiUrl, getAnalysis, runAnalysis, xlsxUrl } from '../api';
 import { NOT_VISIBLE_LABEL } from '../format';
 import { analysisHash } from '../route';
 import { isTruthMode, polygonAreaM2 } from '../truth';
-import type { AdjustState, AnalysisView, LonLat, Pt } from '../types';
+import type { AdjustState, AnalysisView, EnergyView, LonLat, Pt } from '../types';
 import ImageryCanvas, { type CanvasRing } from './ImageryCanvas';
 import KakaoReference from './KakaoReference';
 import ResultsPanel from './ResultsPanel';
@@ -112,6 +112,11 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
     const next = toggleExcluded(stateRef.current, bid);
     updateState(next);
     void submit(next);
+  }
+
+  function onEnergy(energy: EnergyView) {
+    viewRef.current = { ...viewRef.current, energy };
+    setView(viewRef.current);
   }
 
   function onDragEnd(bid: string | null, dx: number, dy: number) {
@@ -266,6 +271,7 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
           error={error}
           onSensitivity={onSensitivity}
           onToggle={onToggle}
+          onEnergy={onEnergy}
           truth={truthEnabled ? { enabled: true, areaM2: truthAreaM2, count: truthPolygons.length } : null}
         />
       </aside>

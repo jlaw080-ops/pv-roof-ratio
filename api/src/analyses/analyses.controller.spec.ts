@@ -103,6 +103,20 @@ describe('AnalysesController', () => {
     await app.close();
   });
 
+  it('saves capacity assumptions without re-judging and keeps them across re-runs', async () => {
+    const { body } = await request(server).post('/api/analyses').send({ address: '서울 어딘가', buildings: [bld('a', 100)] }).expect(201);
+    expect(body.energy.inputs).toMatchObject({ regionKey: '서울', useKey: 'apartment', floorAreaM2: null });
+    expect(body.energy.array).toMatchObject({ areaM2: body.totals.arrayAreaM2, ratio: null });
+    const inputs = { ...body.energy.inputs, moduleW: 400, floorAreaM2: 1000, floorSource: 'manual' };
+    const put = await request(server).put(`/api/analyses/${body.id}/energy`).send(inputs).expect(200);
+    expect(put.body.array.ratio).toBeGreaterThan(0);
+    const run = await request(server).post(`/api/analyses/${body.id}/run`).send({ ...body.state, sensitivity: 1 }).expect(200);
+    expect(run.body.energy.inputs).toEqual(inputs);
+    expect((await request(server).get(`/api/analyses/${body.id}`).expect(200)).body.energy.inputs).toEqual(inputs);
+    await request(server).put(`/api/analyses/${body.id}/energy`).send({ ...inputs, moduleW: -1 }).expect(400);
+    await request(server).put('/api/analyses/nope/energy').send(inputs).expect(404);
+  });
+
   it('creates, re-runs, reopens and lists an analysis', async () => {
     const res = await request(server).post('/api/analyses').send({ address: '테스트 주소', buildings: [bld('a', 100)] }).expect(201);
     expect(res.body.totals.ratioModule).toBeCloseTo(0.2, 5);

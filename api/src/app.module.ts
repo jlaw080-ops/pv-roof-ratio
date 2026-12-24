@@ -8,10 +8,11 @@ import { ConfigModule } from './config/config.module.js';
 import { ImageryModule } from './imagery/imagery.module.js';
 import { GeocodeModule } from './geocode/geocode.module.js';
 import { DistrictsModule } from './districts/districts.module.js';
+import { EnergyModule } from './energy/energy.module.js';
 import { RegistryModule } from './registry/registry.module.js';
 
 @Module({
-  imports: [ConfigModule, GeocodeModule, BuildingsModule, ImageryModule, AnalysesModule, BatchesModule, RegistryModule, DistrictsModule],
+  imports: [ConfigModule, GeocodeModule, BuildingsModule, ImageryModule, AnalysesModule, BatchesModule, RegistryModule, DistrictsModule, EnergyModule],
   controllers: [AppController],
   providers: [AppService],
 })

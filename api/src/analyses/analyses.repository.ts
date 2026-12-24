@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { BlobNotFoundError, del as blobDel, get as blobGet, put as blobPut } from '@vercel/blob';
 import type { GeoImage, LonLat, Pt } from '../geo/tile-math.js';
+import type { EnergyInputs } from '../energy/energy.js';
 import type { Totals } from '../pv/analyze.js';
 import type { DetectResult } from '../types.js';
 import type { AdjustState, AnalysisSummary, AnalysisView, Building, BuildingResult, ImageCheck } from '../types.js';
@@ -35,6 +36,8 @@ export interface AnalysesRepository {
   /** 최신순 */
   list(): Promise<AnalysisSummary[]>;
   update(id: string, state: AdjustState, result: AnalysisRow['result'], maskPng: Buffer): Promise<void>;
+  /** 용량·설치비율 가정값만 바꾼다. */
+  updateEnergy(id: string, energy: EnergyInputs): Promise<void>;
   /** 없으면 ImageNotFoundError */
   getImage(imagePath: string): Promise<Buffer>;
   /** 없으면 ImageNotFoundError */
@@ -129,8 +132,16 @@ export class NeonBlobAnalysesRepository implements AnalysesRepository {
   async update(id: string, state: AdjustState, result: AnalysisRow['result'], maskPng: Buffer): Promise<void> {
     await this.putBlob(maskPathFor(id), maskPng, 'image/png');
     await this.sql`
-      update analyses set state = ${JSON.stringify(state)}::jsonb, result = ${JSON.stringify(result)}::jsonb
+      update analyses set
+        -- 다시 계산하는 사이에 저장된 용량 가정값(energy)을 덮어쓰지 않는다.
+        state = ${JSON.stringify(state)}::jsonb || case when state->'energy' is null then '{}'::jsonb else jsonb_build_object('energy', state->'energy') end,
+        result = ${JSON.stringify(result)}::jsonb
       where id = ${id}`;
+  }
+
+  async updateEnergy(id: string, energy: EnergyInputs): Promise<void> {
+    await this.sql`
+      update analyses set state = jsonb_set(state, '{energy}', ${JSON.stringify(energy)}::jsonb) where id = ${id}`;
   }
 
   getImage(imagePath: string): Promise<Buffer> {
@@ -217,8 +228,14 @@ export class InMemoryAnalysesRepository implements AnalysesRepository {
     const r = this.rows.find((x) => x.id === id);
     if (!r) return;
     this.files.set(maskPathFor(id), Buffer.from(maskPng));
-    r.state = structuredClone(state);
+    const energy = r.state.energy;
+    r.state = { ...structuredClone(state), ...(energy ? { energy } : {}) };
     r.result = structuredClone(result);
+  }
+
+  async updateEnergy(id: string, energy: EnergyInputs): Promise<void> {
+    const r = this.rows.find((x) => x.id === id);
+    if (r) r.state.energy = structuredClone(energy);
   }
 
   async getImage(imagePath: string): Promise<Buffer> {

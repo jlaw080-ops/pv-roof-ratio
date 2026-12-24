@@ -10,10 +10,20 @@ export interface Jibun {
   label: string;
 }
 
+/** 연면적과, 거기서 뺄 수 있는 주차장 면적(㎡). */
+export interface FloorArea {
+  totalM2: number;
+  /** 옥내 기계식 + 옥내 자주식 주차장 면적. 대장에 안 적힌 건물은 0이다. */
+  parkingM2: number;
+  /** 용적률 산정용 연면적(지하층·지상 주차장 등을 뺀 값). */
+  farM2: number;
+}
+
 export interface TitleRow {
   dongNm: string;
   bldNm: string;
   archAreaM2: number;
+  floor: FloorArea;
   purpose: string;
   useAprDay: string;
   /** 주건축물/부속건축물 */
@@ -23,6 +33,7 @@ export interface TitleRow {
 export interface RecapRow {
   bldNm: string;
   archAreaM2: number;
+  floor: FloorArea;
   mainBldCnt: number;
   useAprDay: string;
 }
@@ -35,6 +46,10 @@ function str(v: unknown): string {
 function numOf(v: unknown): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
+}
+
+function floorOf(it: Item): FloorArea {
+  return { totalM2: numOf(it.totArea), parkingM2: numOf(it.indrMechArea) + numOf(it.indrAutoArea), farM2: numOf(it.vlRatEstmTotArea) };
 }
 
 export class RegistryError extends Error {}
@@ -120,6 +135,7 @@ export class RegistryClient {
       dongNm: str(it.dongNm),
       bldNm: str(it.bldNm),
       archAreaM2: numOf(it.archArea),
+      floor: floorOf(it),
       purpose: str(it.mainPurpsCdNm),
       useAprDay: str(it.useAprDay),
       kind: str(it.mainAtchGbCdNm),
@@ -131,6 +147,7 @@ export class RegistryClient {
     return items.map((it) => ({
       bldNm: str(it.bldNm),
       archAreaM2: numOf(it.archArea),
+      floor: floorOf(it),
       mainBldCnt: numOf(it.mainBldCnt),
       useAprDay: str(it.useAprDay),
     }));

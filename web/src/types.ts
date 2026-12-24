@@ -64,6 +64,19 @@ export interface ManualArray {
 export interface BuildingResult extends BuildingMetrics {
   name: string; denominatorM2: number; denominatorSource: 'official' | 'footprint'; included: boolean;
 }
+// api/src/energy/energy.ts를 옮긴 것.
+export interface EnergyInputs {
+  moduleW: number; moduleLongMm: number; moduleShortMm: number;
+  fillPct: number; tiltDeg: number;
+  useKey: string; customKwh: number | null; regionKey: string | null;
+  floorAreaM2: number | null; floorSource: 'registry' | 'manual' | null;
+  year: number;
+}
+export interface EnergyFigure { areaM2: number; capacityKw: number; rawKwh: number; productionKwh: number; ratio: number | null }
+export interface EnergyView {
+  inputs: EnergyInputs; wattPerM2: number; unitUseKwh: number | null; regionFactor: number | null;
+  demandKwh: number | null; dutyRate: number; array: EnergyFigure; module: EnergyFigure; notes: string[];
+}
 export interface AnalysisView {
   id: string; createdAt: string; address: string;
   geo: GeoImage; imageUrl: string; maskPng: string;            // maskPng는 data:image/png;base64,...
@@ -78,6 +91,8 @@ export interface AnalysisView {
   pvOutlines?: Record<string, LonLat[][]>;
   /** state.manualArrays 순서대로 각 도형이 속한 동 id(윤곽 밖이면 null). */
   manualAssignedIds?: Array<string | null>;
+  /** 설치 용량과 신재생에너지 설치비율. 서버가 아직 옛 버전이면 없을 수 있다. */
+  energy?: EnergyView;
   notice: string; disclaimer: string;                          // Global Constraints의 두 문구
 }
 export interface ImageCheck {

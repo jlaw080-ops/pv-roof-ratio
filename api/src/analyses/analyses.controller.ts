@@ -7,9 +7,11 @@ import {
   HttpCode,
   Param,
   Post,
+  Put,
   StreamableFile,
 } from '@nestjs/common';
 import type { LonLat } from '../geo/tile-math.js';
+import { parseInputs, type EnergyView } from '../energy/energy.js';
 import { buildWorkbook } from '../export/xlsx.js';
 import type { AdjustState, AnalysisSummary, AnalysisView, Building } from '../types.js';
 import { AnalysesService } from './analyses.service.js';
@@ -18,6 +20,8 @@ const ADDRESS_MESSAGE = '주소를 입력해 주세요.';
 const EMPTY_BUILDINGS_MESSAGE = '분석할 건물을 한 개 이상 선택해 주세요.';
 const BAD_BUILDING_MESSAGE = '건물 정보가 올바르지 않습니다.';
 const BAD_STATE_MESSAGE = '설정 값이 올바르지 않습니다.';
+
+const BAD_ENERGY_MESSAGE = '용량·설치비율 가정값이 올바르지 않습니다.';
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -121,6 +125,13 @@ export class AnalysesController {
   @HttpCode(200)
   run(@Param('id') id: string, @Body() body: unknown): Promise<AnalysisView> {
     return this.service.run(id, parseState(body));
+  }
+
+  @Put(':id/energy')
+  setEnergy(@Param('id') id: string, @Body() body: unknown): Promise<EnergyView> {
+    const inputs = parseInputs(body);
+    if (!inputs) throw new BadRequestException(BAD_ENERGY_MESSAGE);
+    return this.service.setEnergy(id, inputs);
   }
 
   @Get()

@@ -8,7 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { VworldClient } from '../vworld/vworld.client.js';
-import { RegistryClient, RegistryError, type Jibun, type RecapRow, type TitleRow } from './registry.client.js';
+import { RegistryClient, RegistryError, type FloorArea, type Jibun, type RecapRow, type TitleRow } from './registry.client.js';
 
 export interface RegistryView {
   jibun: string;
@@ -21,6 +21,8 @@ export interface RegistryView {
   /** 분모로 쓸 값: 총괄표제부가 있으면 그 값, 없으면 동별 합계 */
   archAreaM2: number;
   source: 'recap' | 'titles' | 'none';
+  /** 연면적. 총괄표제부에 있으면 그 값, 없으면 동별 합계. 어디에도 없으면 null. */
+  floor: FloorArea | null;
 }
 
 /** PNU 19자리(법정동10 + 대지/산1 + 본번4 + 부번4) → 지번. 산은 2. */
@@ -35,13 +37,21 @@ function jibunLabel(j: Jibun): string {
   return `${j.mountain ? '산' : ''}${j.bun}${j.ji ? `-${j.ji}` : ''}`;
 }
 
+/** 단지 연면적. */
+function floorArea(recap: RecapRow | null, titles: TitleRow[]): FloorArea | null {
+  if (recap && recap.floor.totalM2 > 0) return recap.floor;
+  const sum = (k: keyof FloorArea) => Math.round(titles.reduce((s, t) => s + t.floor[k], 0) * 100) / 100;
+  const totalM2 = sum('totalM2');
+  return totalM2 > 0 ? { totalM2, parkingM2: sum('parkingM2'), farM2: sum('farM2') } : null;
+}
+
 export function summarize(jibun: string, recaps: RecapRow[], titles: TitleRow[]): RegistryView {
   const recap = recaps.length > 0 ? recaps.reduce((a, b) => (b.archAreaM2 > a.archAreaM2 ? b : a)) : null;
   const titlesSumM2 = Math.round(titles.reduce((s, t) => s + t.archAreaM2, 0) * 100) / 100;
   const mainCount = titles.filter((t) => t.kind === '' || t.kind.startsWith('주')).length;
   const source = recap && recap.archAreaM2 > 0 ? 'recap' : titlesSumM2 > 0 ? 'titles' : 'none';
   const archAreaM2 = source === 'recap' ? recap!.archAreaM2 : titlesSumM2;
-  return { jibun, recap, titles, titlesSumM2, mainCount, archAreaM2, source };
+  return { jibun, recap, titles, titlesSumM2, mainCount, archAreaM2, source, floor: floorArea(recap, titles) };
 }
 
 function num(v: unknown): number | null {

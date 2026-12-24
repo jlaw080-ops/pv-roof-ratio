@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { computeEnergy, defaultInputs } from '../energy/energy.js';
 import type { Batch } from './batches.types.js';
 
 /** 웹이 붙이는 검토 필요 코드의 뜻. */
@@ -17,8 +18,10 @@ export const BATCH_COLUMNS = [
   '번호', '단지명', '주소', '준공일', '세대수', '상태', '대표 비율(어레이 ÷ 대표 분모)', '대표 분모(㎡)', '분모 출처',
   '어레이 외곽 비율(윤곽 기준)', '모듈 픽셀 비율(윤곽 기준)',
   '분모 합(㎡)', '목록 건축면적(㎡)', '분석 동 수',
-  '대장 건축면적(㎡)', '대장 동 수', '대장 대비 차이', '어레이 ÷ 대장 건축면적', '검토 필요', '사람 확인', '분석 ID', '오류',
+  '대장 건축면적(㎡)', '대장 동 수', '대장 대비 차이', '어레이 ÷ 대장 건축면적', '검토 필요', '사람 확인', '분석 ID', '오류', '추정 용량(kW, 기본 가정)',
 ] as const;
+
+const DEFAULTS = defaultInputs('');
 
 export async function buildBatchWorkbook(b: Batch): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
@@ -43,8 +46,10 @@ export async function buildBatchWorkbook(b: Batch): Promise<Buffer> {
       (it.flags ?? []).map((f) => FLAG_LABELS[f] ?? f).join(', '),
       it.reviewed ? '확인함' : '',
       it.analysisId ?? '', it.error ?? '',
+      it.arrayAreaM2 !== undefined ? computeEnergy(defaultInputs(it.address), { arrayAreaM2: it.arrayAreaM2, moduleAreaM2: 0 }).array.capacityKw : null,
     ]);
     for (const c of [7, 10, 11, 17, 18]) row.getCell(c).numFmt = '0.0%';
+    row.getCell(23).numFmt = '#,##0.0';
     for (const c of [8, 12, 13, 15]) row.getCell(c).numFmt = '#,##0';
   });
   const info = wb.addWorksheet('안내');
@@ -55,6 +60,7 @@ export async function buildBatchWorkbook(b: Batch): Promise<Buffer> {
     '영상(브이월드 항공영상)은 촬영 시점이 준공보다 이를 수 있어, 최근 준공 단지는 설치비율이 실제보다 낮게 나올 수 있습니다.',
     '대표 비율: 어레이 면적 ÷ 대표 분모. 대표 분모는 목록 건축면적이 있으면 그 값, 없으면 건축물대장, 둘 다 없으면 분석한 윤곽 면적입니다.',
     '대장 건축면적: 국토교통부 건축물대장(총괄표제부, 없으면 동별 표제부 합). "대장 대비 차이"는 분석 분모 ÷ 대장 − 1이며, 크면 윤곽 데이터가 옛것이거나 다른 건물을 잡은 것입니다.',
+    `추정 용량: 어레이 외곽 면적을 기본 가정(모듈 ${DEFAULTS.moduleW}W, ${DEFAULTS.moduleLongMm}×${DEFAULTS.moduleShortMm}mm, 점유율 ${DEFAULTS.fillPct}%)으로 환산한 값입니다. 분석 화면에서 단지별로 바꾼 가정값은 반영하지 않습니다.`,
   ]) info.addRow([line]);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
