@@ -67,6 +67,22 @@ describe('autoAlign', () => {
     expect(Math.abs(offsets.d[1] + 50)).toBeLessThanOrEqual(2);
   });
 
+  it('이웃보다 훨씬 멀리 밀린 고층 동은 방향이 조금 달라도 이웃과 맞는 것으로 본다', () => {
+    const near = [
+      { id: 'a', x: 40, y: 300, shift: [0, -50] as Pt },
+      { id: 'b', x: 160, y: 300, shift: [0, -50] as Pt },
+      { id: 'c', x: 40, y: 460, shift: [0, -50] as Pt },
+    ];
+    const tall = { id: 'd', x: 280, y: 420, shift: [22, -120] as Pt };
+    const img = scene(near);
+    fill(img, 302, 300, 80, 60, 220);
+    fill(img, 412, 300, 80, 60, 220); // 옥상과 모양이 똑같은 다른 지붕(110px 오른쪽)
+    fill(img, 302, 300, 16, 16, 120); // 진짜 옥상은 모서리가 조금 가려짐
+    const { offsets } = autoAlign(img, [...near, tall].map((b) => ({ id: b.id, ringPx: rect(b.x, b.y, 80, 60) })));
+    expect(Math.abs(offsets.d[0] - 22)).toBeLessThanOrEqual(2);
+    expect(Math.abs(offsets.d[1] + 120)).toBeLessThanOrEqual(2);
+  });
+
   it('원래 떨어져 있던 두 동이 같은 옥상에 놓이지 않는다', () => {
     const img = scene([{ x: 200, y: 200, shift: [20, 0] }]);
     const { offsets } = autoAlign(img, [
