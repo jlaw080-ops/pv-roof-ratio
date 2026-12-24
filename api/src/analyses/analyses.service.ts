@@ -28,13 +28,6 @@ import {
   type AnalysisRow,
 } from './analyses.repository.js';
 
-/**
- * 옥상 윤곽 바깥 이 거리(m)까지도 태양광을 찾는다. 고층 옥상은 영상에서 바닥 윤곽보다 밀려 보이고
- * 자동 맞춤이 빗나가기도 해서, 윤곽만 보면 가장자리 어레이가 빠졌다(수색로 300: 3m·5m에서 어레이 +50%,
- * 3m와 5m 차이는 2%). 분모와 옥상 면적은 그대로 윤곽 기준.
- */
-export const PV_SEARCH_MARGIN_M = 4;
-
 export const NOT_FOUND_MESSAGE = '분석 기록을 찾지 못했습니다.';
 const TOO_LARGE_MESSAGE = '단지가 너무 넓어 한 번에 분석할 수 없습니다. 건물 선택을 줄여 다시 시도해 주세요.';
 const TILE_FAIL_MESSAGE = '브이월드 영상을 받지 못했습니다. 잠시 후 다시 시도해 주세요.';
@@ -105,7 +98,7 @@ export function assignManualArrays(manual: ManualArray[], buildings: Building[],
   const footprints = buildings.map((b) => ({ id: b.id, px: b.ring.map((p) => lonLatToImagePx(p, geo)) }));
   return manual.map((m) => {
     if (m.kind === 'detect') return null; // 찾을 범위는 동에 붙이지 않는다
-    // 붙일 동을 정해 두었으면(윤곽 밖 4m 여유에서 찾은 오인식 등) 그 동에 붙인다.
+    // 붙일 동을 정해 두었으면(화면이 도형의 동을 미리 정한 경우) 그 동에 붙인다.
     if (m.owner && footprints.some((f) => f.id === m.owner)) return m.owner;
     const c = ringCentroid(m.ring.map((p) => lonLatToImagePx(p, geo)));
     return footprints.find((f) => pointInRing(c, f.px))?.id ?? null;
@@ -254,17 +247,10 @@ export class AnalysesService {
     };
     const items: AnalyzeItem[] = buildingsPx
       .filter((b) => !excluded.has(b.id))
-      .map((b) => {
-        // 자동 맞춤이 엉뚱한 쪽으로 옮겼을 때를 대비해 옮기기 전 자리에서도 태양광을 찾는다.
-        const moved = state.offsets[b.id];
-        const base = moved && (moved[0] !== 0 || moved[1] !== 0)
-          ? [ringPxOf(b, geo, { ...state, offsets: {} })]
-          : [];
-        return {
-          id: b.id, ringPx: b.ringPx, searchRingsPx: base, denominatorM2: denoms.get(b.id)!.denominatorM2,
-          manualPx: manualPxOf(b.id, 'add'), erasePx: manualPxOf(b.id, 'erase'),
-        };
-      });
+      .map((b) => ({
+        id: b.id, ringPx: b.ringPx, denominatorM2: denoms.get(b.id)!.denominatorM2,
+        manualPx: manualPxOf(b.id, 'add'), erasePx: manualPxOf(b.id, 'erase'),
+      }));
     // 찾을 범위: 카카오 지도(바닥 기준)에 그렸으므로 전체 이동만 반영해 영상 위에 놓는다.
     // 어느 동에도 붙지 않은 더하기·지우기 도형은 범위 안에서 쓴다.
     const [gx, gy] = state.globalOffset;
@@ -277,7 +263,7 @@ export class AnalysesService {
       if (m.kind !== 'detect') return;
       items.push({ id: `detect:${i}`, ringPx: toPx(m), denominatorM2: 0, detect: true, manualPx: loose('add'), erasePx: loose('erase') });
     });
-    const { metrics, totals, moduleMask, arrayMask, manualMask, erasedMask, arrayOwner } = analyzeBuildings(image, items, geo.mPerPx, params, state.autoOff === true, PV_SEARCH_MARGIN_M);
+    const { metrics, totals, moduleMask, arrayMask, manualMask, erasedMask, arrayOwner } = analyzeBuildings(image, items, geo.mPerPx, params, state.autoOff === true);
     const byId = new Map(metrics.map((m) => [m.id, m]));
     const detectResults = metrics
       .filter((m) => m.id.startsWith('detect:'))
