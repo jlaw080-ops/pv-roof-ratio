@@ -137,10 +137,13 @@ export interface EnergyView {
 
 const REGION_WORDS: Array<[RegExp, string]> = [
   [/(^|[\s(])서울/, '서울'], [/(^|[\s(])인천/, '인천'], [/(^|[\s(])경기/, '경기'], [/(^|[\s(])대전/, '대전'],
-  [/(^|[\s(])(충청북도|충북)/, '충북'], [/(^|[\s(])(전라북도|전북)/, '전북'], [/(^|[\s(])(충청남도|충남|세종)/, '충남·세종'],
+  [/(^|[\s(])(충청북도|충북)/, '충북'], [/(^|[\s(])(전라북도|전북)/, '전북'], [/(^|[\s(])(충청남도|충남|세종(?!대?로))/, '충남·세종'],
   [/(^|[\s(])광주(광역시|\s)/, '광주'], [/(^|[\s(])대구/, '대구'], [/(^|[\s(])부산/, '부산'], [/(^|[\s(])(경상남도|경남)/, '경남'],
   [/(^|[\s(])울산/, '울산'], [/(^|[\s(])(경상북도|경북)/, '경북'], [/(^|[\s(])(전라남도|전남)/, '전남'], [/(^|[\s(])제주/, '제주'],
 ];
+
+const SEOUL_GU =
+  /(^|[\s(])(종로|용산|성동|광진|동대문|중랑|성북|강북|도봉|노원|은평|서대문|마포|양천|구로|금천|영등포|동작|관악|서초|강남|송파|강동)구(?=\s|$|\))/;
 
 /** 주소에서 지역계수 지역을 고른다. 강원은 영서·영동을 알 수 없으므로 고르지 않는다. */
 export function regionFromAddress(address: string): string | null {
@@ -152,7 +155,9 @@ export function regionFromAddress(address: string): string | null {
     const at = address.search(re);
     if (at >= 0 && (!best || at < best.at)) best = { at, key };
   }
-  return best?.key ?? null;
+  if (best) return best.key;
+  // '성북구 …'처럼 시 이름 없이 적은 주소. 다른 시에도 있는 중구·강서구는 고르지 않는다.
+  return SEOUL_GU.test(address) ? '서울' : null;
 }
 
 export function dutyRateOf(year: number): number {
