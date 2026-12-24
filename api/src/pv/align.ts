@@ -1,19 +1,19 @@
+import { pointInRing } from '../geo/polygon.js';
 import type { Pt } from '../geo/tile-math.js';
 import type { RgbImage } from './classify.js';
 
 /**
  * 건물 윤곽 자동 맞춤.
  *
- * 브이월드 항공영상은 지형만 보정한 정사영상이라 고층 건물의 옥상이 촬영 중심(nadir)에서
- * 바깥쪽으로 밀려 보인다. 그래서 건물 바닥 윤곽을 그대로 겹치면 옥상 대신 옆면과 그림자를 덮는다.
- * 여기서는 윤곽을 옮겨 보며 "윤곽선 위의 밝기 경계가 뚜렷하고, 안쪽에 어두운(그림자) 부분이 적은"
- * 위치를 찾는다.
+ * 브이월드 항공영상은 지형만 보정한 정사영상이라 고층 건물의 옥상이 바닥 자리에서 밀려 보인다.
+ * 그래서 건물 바닥 윤곽을 그대로 겹치면 옥상 대신 옆면과 그림자를 덮는다.
  *
- * 1) 각 동을 넓게(±maxShift) 자유 탐색한다.
- * 2) 확실히 옮겨진 큰 동들의 이동 방향 직선이 모이는 점을 촬영 중심으로 추정한다(최소제곱).
- * 3) 모든 동을 "촬영 중심 → 동 중심" 방향 근처에서만 다시 찾는다. 이렇게 하면 엉뚱한 지붕에
- *    붙는 일을 막는다.
- * 작은 건물이나 점수가 충분히 좋아지지 않는 동은 [0,0](이동 없음)으로 둔다.
+ * 1) 동마다 윤곽을 옮겨 보며 "윤곽의 각 변과 나란한 밝기 경계가 가장 많이 이어지는" 후보 자리 몇 곳을 찾는다.
+ * 2) 후보들의 점수가 비슷하면 가까운 동들이 밀린 방향과 맞는 후보를 고른다.
+ *
+ * 밀린 방향이 한 점(촬영 중심)에서 퍼진다고 가정하지 않는다. 영상은 사진 여러 장을 이어 붙인 것이라
+ * 한 단지 안에서도 구역마다 방향이 다르다(은평터널로 15: 서쪽 동은 오른쪽, 동쪽 동은 왼쪽 아래).
+ * 작은 건물이나 점수가 충분하지 않은 동은 [0,0](이동 없음)으로 둔다.
  */
 
 export interface AlignItem {
@@ -22,23 +22,39 @@ export interface AlignItem {
 }
 
 export interface AlignOptions {
-  /** 탐색 반경(px). 기본 110px ≈ 26m(z19). */
+  /** 탐색 반경(px). 기본 180px ≈ 43m(z19). 양재대로 1300의 고층 동은 160px 넘게 밀려 있었다. */
   maxShift?: number;
   /** 이 둘레(px)보다 짧은 윤곽은 옮기지 않는다. */
   minPerimeterPx?: number;
 }
 
-const DARK_SUM_MAX = 230; // r+g+b가 이보다 작으면 그림자로 본다
-const EDGE_SCALE = 40;
+/** 경계 세기를 이 값에서 자른다. 자르지 않으면 일부 변의 강한 그림자 경계가 전체를 이긴다. */
+const EDGE_CAP = 30;
+/**
+ * 윤곽선에서 이만큼(px) 안팎으로 떨어진 곳에도 나란한 경계가 있으면 점수를 깎는다.
+ * 창과 발코니 줄무늬가 있는 옆벽은 어디에 놓아도 경계가 많아, 깎지 않으면 옥상을 이긴다.
+ */
+const SIDE_GAP = 7;
+const SIDE_WEIGHT = 0.35;
+/** 윤곽선 위 점을 이 간격(px)으로 본다. */
+const BOUNDARY_STEP = 2;
 const COARSE_STEP = 3;
-const INTERIOR_STEP = 3;
-const CONFIDENT_GAIN = 0.3;
-const CONFIDENT_MIN_SHIFT = 8;
-const ACCEPT_GAIN = 0.2;
-const CONFIDENT_COVERAGE = 0.6;
+const MAX_CANDIDATES = 15;
+/** 100px 옮길 때마다 깎는 점수. */
+const DISTANCE_PENALTY = 0.045;
+/** 가까운 동들과 밀린 방향이 맞을 때 더하는 점수의 최댓값. */
+const NEIGHBOR_WEIGHT = 0.2;
+/** 이웃의 영향이 줄어드는 거리(px)와, 이웃 방향에서 옆으로 벗어나도 되는 정도(px). */
+const NEIGHBOR_SIGMA = 250;
+const DIRECTION_SIGMA = 12;
+const NEIGHBOR_ROUNDS = 5;
+/** 옮긴 자리의 점수가 이보다 낮으면 옥상을 찾지 못한 것으로 보고 옮기지 않는다. */
+const ACCEPT_SCORE = 0.45;
+/** 다른 동과 이보다 많이 겹치면 같은 옥상에 놓인 것으로 본다. */
+const SAME_ROOF_SHARE = 0.3;
+/** 제자리보다 이만큼은 좋아져야 옮긴다. */
+const ACCEPT_GAIN = 0.03;
 const COVERAGE_DROP_TOLERANCE = 0.05;
-/** 촬영 중심 방향에서 이 각도(도)보다 벗어나 움직인 동은 중심 추정에서 뺀다. */
-const NADIR_OUTLIER_DEG = 30;
 /** 윤곽선을 따라 이 세기 이상(윤곽선에 수직 방향)의 밝기 경계가 있으면 '테두리가 보인다'고 센다. */
 const EDGE_PRESENT_MIN = 20;
 /**
@@ -54,23 +70,15 @@ const CHECK_MIN_PERIMETER_PX = 60;
 interface Field {
   w: number;
   h: number;
-  grad: Float32Array;
   gx: Float32Array;
   gy: Float32Array;
-  dark: Uint8Array;
 }
 
 function buildField(img: RgbImage): Field {
   const { width: w, height: h, data } = img;
   const n = w * h;
   const lum = new Float32Array(n);
-  const dark = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    const s = data[3 * i] + data[3 * i + 1] + data[3 * i + 2];
-    lum[i] = s / 3;
-    dark[i] = s < DARK_SUM_MAX ? 1 : 0;
-  }
-  const grad = new Float32Array(n);
+  for (let i = 0; i < n; i++) lum[i] = (data[3 * i] + data[3 * i + 1] + data[3 * i + 2]) / 3;
   const gxs = new Float32Array(n);
   const gys = new Float32Array(n);
   for (let y = 1; y < h - 1; y++) {
@@ -80,86 +88,168 @@ function buildField(img: RgbImage): Field {
       const gy = lum[i + w - 1] + 2 * lum[i + w] + lum[i + w + 1] - lum[i - w - 1] - 2 * lum[i - w] - lum[i - w + 1];
       gxs[i] = gx / 4;
       gys[i] = gy / 4;
-      grad[i] = Math.min(255, Math.hypot(gx, gy) / 4);
     }
   }
-  return { w, h, grad, gx: gxs, gy: gys, dark };
+  return { w, h, gx: gxs, gy: gys };
 }
 
-function pointInRing(x: number, y: number, r: Pt[]): boolean {
-  let c = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const [xi, yi] = r[i];
-    const [xj, yj] = r[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-}
+interface Candidate { pos: Pt; score: number }
 
-interface Prepared {
-  id: string;
-  boundary: Pt[];
-  interior: Pt[];
-  center: Pt;
-  score: (dx: number, dy: number) => number;
-}
+/**
+ * 윤곽을 옮겨 보며 점수가 높은 자리들을 찾는다(점수 높은 순, 제자리도 항상 포함).
+ * 점수는 윤곽선 위 점마다 "변에 수직인 밝기 변화 − 안팎으로 SIDE_GAP 떨어진 곳의 밝기 변화 일부"의 평균(최대 1).
+ * 변 방향마다 이 값을 미리 지도로 만들어 두면 옮길 때마다 표만 읽으면 된다.
+ */
+function findCandidates(ring: Pt[], f: Field, R: number): Candidate[] {
+  const { w, h, gx, gy } = f;
+  const xs = ring.map((p) => p[0]);
+  const ys = ring.map((p) => p[1]);
+  const pad = R + COARSE_STEP + 1;
+  const x0 = Math.floor(Math.min(...xs)) - pad;
+  const y0 = Math.floor(Math.min(...ys)) - pad;
+  const W = Math.ceil(Math.max(...xs)) + pad + 1 - x0;
+  const H = Math.ceil(Math.max(...ys)) + pad + 1 - y0;
 
-function prepare(item: AlignItem, f: Field): Prepared | null {
-  const r = item.ringPx;
-  if (r.length < 3) return null;
-  const boundary: Pt[] = [];
-  for (let k = 0; k < r.length; k++) {
-    const a = r[k];
-    const b = r[(k + 1) % r.length];
-    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]));
-    for (let t = 0; t < n; t++) boundary.push([a[0] + ((b[0] - a[0]) * t) / n, a[1] + ((b[1] - a[1]) * t) / n]);
-  }
-  const xs = r.map((p) => p[0]);
-  const ys = r.map((p) => p[1]);
-  const interior: Pt[] = [];
-  for (let y = Math.min(...ys); y < Math.max(...ys); y += INTERIOR_STEP) {
-    for (let x = Math.min(...xs); x < Math.max(...xs); x += INTERIOR_STEP) {
-      if (pointInRing(x, y, r)) interior.push([x, y]);
+  // 변 방향(2도 단위)마다 그 변 위 점들의 지도 안 위치를 모은다.
+  const byAngle = new Map<number, number[]>();
+  let total = 0;
+  for (let k = 0; k < ring.length; k++) {
+    const a = ring[k];
+    const b = ring[(k + 1) % ring.length];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!len) continue;
+    const angle = ((Math.round((Math.atan2(b[1] - a[1], b[0] - a[0]) * 90) / Math.PI) % 90) + 90) % 90;
+    const points = byAngle.get(angle) ?? [];
+    const n = Math.ceil(len / BOUNDARY_STEP);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      points.push((Math.round(a[1] + (b[1] - a[1]) * t) - y0) * W + Math.round(a[0] + (b[0] - a[0]) * t) - x0);
     }
+    total += n;
+    byAngle.set(angle, points);
   }
-  const center: Pt = [xs.reduce((a, v) => a + v, 0) / r.length, ys.reduce((a, v) => a + v, 0) / r.length];
-  const { w, h, grad, dark } = f;
-  const score = (dx: number, dy: number): number => {
-    let e = 0;
-    let ne = 0;
-    for (const [x, y] of boundary) {
-      const X = Math.round(x + dx);
-      const Y = Math.round(y + dy);
-      if (X < 1 || Y < 1 || X >= w - 1 || Y >= h - 1) continue;
-      e += grad[Y * w + X];
-      ne++;
-    }
-    let d = 0;
-    for (const [x, y] of interior) {
-      const X = Math.round(x + dx);
-      const Y = Math.round(y + dy);
-      // 영상 밖은 어두운 것으로 친다: 윤곽이 영상 밖으로 도망가지 않게
-      d += X < 0 || Y < 0 || X >= w || Y >= h ? 1 : dark[Y * w + X];
-    }
-    if (!ne || !interior.length) return -Infinity;
-    return e / ne / EDGE_SCALE + (1 - d / interior.length);
-  };
-  return { id: item.id, boundary, interior, center, score };
-}
 
-function refine(p: Prepared, start: Pt, startScore: number, radius: number): { best: Pt; score: number } {
-  let best: Pt = start;
-  let bs = startScore;
-  for (let dy = start[1] - radius; dy <= start[1] + radius; dy++) {
-    for (let dx = start[0] - radius; dx <= start[0] + radius; dx++) {
-      const s = p.score(dx, dy);
-      if (s > bs) {
-        bs = s;
-        best = [dx, dy];
+  const layers = [...byAngle].map(([angle, points]) => {
+    const nx = -Math.sin((angle * Math.PI) / 90);
+    const ny = Math.cos((angle * Math.PI) / 90);
+    // 변에 수직인 밝기 변화. 영상 밖은 0이라 윤곽이 영상 밖으로 도망가지 않는다.
+    const at = (X: number, Y: number): number => {
+      const xi = Math.round(X);
+      const yi = Math.round(Y);
+      if (xi < 1 || yi < 1 || xi >= w - 1 || yi >= h - 1) return 0;
+      return Math.abs(gx[yi * w + xi] * nx + gy[yi * w + xi] * ny);
+    };
+    const near = (X: number, Y: number) =>
+      Math.min(EDGE_CAP, Math.max(at(X - nx, Y - ny), at(X, Y), at(X + nx, Y + ny)));
+    const map = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const X = x + x0;
+        const Y = y + y0;
+        if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+        const sides = near(X - SIDE_GAP * nx, Y - SIDE_GAP * ny) + near(X + SIDE_GAP * nx, Y + SIDE_GAP * ny);
+        map[y * W + x] = near(X, Y) - (SIDE_WEIGHT * sides) / 2;
       }
     }
+    return { map, points: Int32Array.from(points) };
+  });
+  const scoreAt = (dx: number, dy: number): number => {
+    const move = dy * W + dx;
+    let sum = 0;
+    for (const { map, points } of layers) for (let i = 0; i < points.length; i++) sum += map[points[i] + move];
+    return sum / total / EDGE_CAP - (DISTANCE_PENALTY * Math.hypot(dx, dy)) / 100;
+  };
+
+  const half = Math.floor(R / COARSE_STEP);
+  const n = 2 * half + 1;
+  const grid = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) grid[j * n + i] = scoreAt((i - half) * COARSE_STEP, (j - half) * COARSE_STEP);
+  const isPeak = (i: number, j: number): boolean => {
+    for (let b = Math.max(0, j - 3); b <= Math.min(n - 1, j + 3); b++) {
+      for (let a = Math.max(0, i - 3); a <= Math.min(n - 1, i + 3); a++) if (grid[b * n + a] > grid[j * n + i]) return false;
+    }
+    return true;
+  };
+  const peaks: Candidate[] = [];
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      if (isPeak(i, j)) peaks.push({ pos: [(i - half) * COARSE_STEP, (j - half) * COARSE_STEP], score: grid[j * n + i] });
+    }
   }
-  return { best, score: bs };
+  peaks.sort((a, b) => b.score - a.score);
+  const refined = peaks.slice(0, MAX_CANDIDATES).map(({ pos: [cx, cy], score }) => {
+    let best: Candidate = { pos: [cx, cy], score };
+    for (let dy = cy - COARSE_STEP; dy <= cy + COARSE_STEP; dy++) {
+      for (let dx = cx - COARSE_STEP; dx <= cx + COARSE_STEP; dx++) {
+        const s = scoreAt(dx, dy);
+        if (s > best.score) best = { pos: [dx, dy], score: s };
+      }
+    }
+    return best;
+  });
+  return [...refined, { pos: [0, 0] as Pt, score: scoreAt(0, 0) }].sort((a, b) => b.score - a.score);
+}
+
+/** 고리 a의 안쪽 중 고리 b와 겹치는 비율(0~1). 4px 간격의 점으로 어림한다. */
+function overlapShare(a: Pt[], b: Pt[]): number {
+  const xs = a.map((p) => p[0]);
+  const ys = a.map((p) => p[1]);
+  let inside = 0;
+  let both = 0;
+  for (let y = Math.min(...ys) + 2; y < Math.max(...ys); y += 4) {
+    for (let x = Math.min(...xs) + 2; x < Math.max(...xs); x += 4) {
+      if (!pointInRing([x, y], a)) continue;
+      inside++;
+      if (pointInRing([x, y], b)) both++;
+    }
+  }
+  return inside ? both / inside : 0;
+}
+
+interface Movable { item: AlignItem; center: Pt; candidates: Candidate[]; chosen: Candidate }
+
+/** 후보 pos가 가까운 동들이 밀린 방향과 얼마나 맞는지(0~1). 거의 안 밀린 이웃은 방향을 알려 주지 못하므로 뺀다. */
+function neighborSupport(me: Movable, pos: Pt, all: Movable[]): number {
+  let sum = 0;
+  let weight = 0;
+  for (const o of all) {
+    if (o === me) continue;
+    const [ux, uy] = o.chosen.pos;
+    const len = Math.hypot(ux, uy);
+    if (len < 8) continue;
+    const far = Math.hypot(o.center[0] - me.center[0], o.center[1] - me.center[1]) / NEIGHBOR_SIGMA;
+    const wgt = Math.exp((-far * far) / 2) * Math.max(0, o.chosen.score);
+    const along = (pos[0] * ux + pos[1] * uy) / len;
+    const across = (pos[0] * uy - pos[1] * ux) / len;
+    // 이웃과 높이가 달라 밀린 거리는 다를 수 있으니 주로 방향을 본다. 반대쪽으로 간 만큼은 벗어난 것으로 친다.
+    const off = Math.hypot(across, Math.min(0, along)) / DIRECTION_SIGMA;
+    // 거의 안 움직인 후보는 어느 방향과도 어긋나지 않으므로 절반만 인정한다. 그러지 않으면 고층 동이 옆벽 아래에 머문다.
+    const reach = 0.5 + 0.5 * Math.min(1, Math.max(0, along) / (0.6 * len));
+    sum += wgt * reach * Math.exp((-off * off) / 2);
+    weight += wgt;
+  }
+  return weight > 0 ? sum / weight : 0;
+}
+
+/** 이웃과 방향이 맞는 후보로 바꿔 가며, 더 바뀌지 않을 때까지 되풀이한다. */
+function settle(all: Movable[]): void {
+  for (let round = 0; round < NEIGHBOR_ROUNDS; round++) {
+    const next = all.map((m) => {
+      let best = m.chosen;
+      let bestValue = -Infinity;
+      for (const c of m.candidates) {
+        const v = c.score + NEIGHBOR_WEIGHT * neighborSupport(m, c.pos, all);
+        if (v > bestValue) {
+          bestValue = v;
+          best = c;
+        }
+      }
+      return best;
+    });
+    const changed = all.some((m, i) => m.chosen !== next[i]);
+    all.forEach((m, i) => { m.chosen = next[i]; });
+    if (!changed) return;
+  }
 }
 
 /**
@@ -211,40 +301,6 @@ function perimeter(r: Pt[]): number {
 
 const shift = (ring: Pt[], [dx, dy]: Pt): Pt[] => ring.map(([x, y]) => [x + dx, y + dy] as Pt);
 
-/** 점 c에서 바깥쪽 방향과 이동 방향 d가 이루는 각이 기준 이내인가. */
-function pointsOutward(c: Pt, p: Pt, d: Pt): boolean {
-  const rx = p[0] - c[0];
-  const ry = p[1] - c[1];
-  const den = Math.hypot(rx, ry) * Math.hypot(d[0], d[1]);
-  if (!den) return false;
-  return (rx * d[0] + ry * d[1]) / den >= Math.cos((NADIR_OUTLIER_DEG * Math.PI) / 180);
-}
-
-/**
- * 이동 방향 직선들로 촬영 중심을 추정한다. 엉뚱하게 움직인 동이 섞여도 흔들리지 않도록,
- * 직선 두 개씩의 교점을 후보로 두고 "바깥쪽으로 움직인 동"이 가장 많은 후보를 고른 뒤,
- * 그 동들만으로 다시 최소제곱 추정한다. 쓸 직선이 2개 미만이면 null.
- */
-export function robustNadir(lines: Array<{ p: Pt; d: Pt; w: number }>): Pt | null {
-  if (lines.length < 2) return null;
-  let bestInliers: typeof lines = [];
-  let bestWeight = 0;
-  for (let i = 0; i < lines.length; i++) {
-    for (let j = i + 1; j < lines.length; j++) {
-      const c = nearestPointToLines([lines[i], lines[j]]);
-      if (!c) continue;
-      const inliers = lines.filter((l) => pointsOutward(c, l.p, l.d));
-      // 많이 움직인 동 하나가 이기지 않도록 개수로 센다(동률이면 가중치 합으로).
-      const weight = inliers.length + inliers.reduce((sum, l) => sum + l.w, 0) * 1e-6;
-      if (weight > bestWeight) {
-        bestWeight = weight;
-        bestInliers = inliers;
-      }
-    }
-  }
-  return bestInliers.length >= 2 ? nearestPointToLines(bestInliers) : null;
-}
-
 export interface AlignResult {
   /** 동마다 윤곽을 옮길 픽셀 양 [dx, dy]. 옮기지 않는 동은 [0,0]. */
   offsets: Record<string, Pt>;
@@ -254,122 +310,43 @@ export interface AlignResult {
   notVisibleIds: string[];
   /** 테두리가 일부만 보여 사람이 확인해야 하는 동. */
   uncertainIds: string[];
-  /** 추정한 촬영 중심(영상 px). 추정하지 못했으면 null. */
-  nadir: Pt | null;
-}
-
-/** 여러 직선(점 p, 방향 d, 가중치 w)에 가장 가까운 점. 직선이 모두 평행하면 null. */
-export function nearestPointToLines(lines: Array<{ p: Pt; d: Pt; w: number }>): Pt | null {
-  let a00 = 0, a01 = 0, a11 = 0, b0 = 0, b1 = 0;
-  for (const { p, d, w } of lines) {
-    const n = Math.hypot(d[0], d[1]);
-    if (!n) continue;
-    const ux = d[0] / n;
-    const uy = d[1] / n;
-    const p00 = 1 - ux * ux, p01 = -ux * uy, p11 = 1 - uy * uy;
-    a00 += w * p00; a01 += w * p01; a11 += w * p11;
-    b0 += w * (p00 * p[0] + p01 * p[1]);
-    b1 += w * (p01 * p[0] + p11 * p[1]);
-  }
-  const det = a00 * a11 - a01 * a01;
-  if (Math.abs(det) < 1e-6 * Math.max(1, a00 * a11)) return null;
-  return [(a11 * b0 - a01 * b1) / det, (a00 * b1 - a01 * b0) / det];
 }
 
 /** 윤곽 자동 맞춤과, 영상에서 건물이 보이는지 확인. */
 export function autoAlign(img: RgbImage, items: AlignItem[], opts: AlignOptions = {}): AlignResult {
-  const R = opts.maxShift ?? 110;
+  const R = opts.maxShift ?? 180;
   const minPer = opts.minPerimeterPx ?? 250;
   const out: Record<string, Pt> = {};
   const field = buildField(img);
 
-  const cands: Array<{ p: Prepared; ring: Pt[]; free: Pt; freeScore: number; zero: number }> = [];
+  const movable: Movable[] = [];
   for (const item of items) {
     out[item.id] = [0, 0];
-    const p = prepare(item, field);
-    if (!p || p.boundary.length < minPer) continue;
-    const zero = p.score(0, 0);
-    let free: Pt = [0, 0];
-    let fs = zero;
-    for (let dy = -R; dy <= R; dy += COARSE_STEP) {
-      for (let dx = -R; dx <= R; dx += COARSE_STEP) {
-        const s = p.score(dx, dy);
-        if (s > fs) {
-          fs = s;
-          free = [dx, dy];
-        }
-      }
-    }
-    const r = refine(p, free, fs, COARSE_STEP);
-    cands.push({ p, ring: item.ringPx, free: r.best, freeScore: r.score, zero });
+    const r = item.ringPx;
+    if (r.length < 3 || perimeter(r) < minPer) continue;
+    const xs = r.map((p) => p[0]);
+    const ys = r.map((p) => p[1]);
+    const candidates = findCandidates(r, field, R);
+    movable.push({
+      item, candidates, chosen: candidates[0],
+      center: [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2],
+    });
   }
-
-  // 촬영 중심 추정에는 "옮긴 자리에서 테두리가 뚜렷한" 동만 쓴다. 영상에 없는 건물의 윤곽은
-  // 엉뚱한 곳으로 움직이므로, 섞이면 중심이 틀어져 진짜 동들까지 잘못 옮겨진다.
-  const confident = cands.filter(
-    (c) =>
-      c.freeScore - c.zero > CONFIDENT_GAIN &&
-      Math.hypot(...c.free) > CONFIDENT_MIN_SHIFT &&
-      edgeCoverage(shift(c.ring, c.free), field) >= CONFIDENT_COVERAGE,
-  );
-  const nadir = robustNadir(confident.map((c) => ({ p: c.p.center, d: c.free, w: Math.hypot(...c.free) })));
-
-  for (const c of cands) {
-    let best: Pt = [0, 0];
-    let bs = c.zero;
-    const dn = nadir ? Math.hypot(c.p.center[0] - nadir[0], c.p.center[1] - nadir[1]) : 0;
-    if (nadir && dn > 1) {
-      const u: Pt = [(c.p.center[0] - nadir[0]) / dn, (c.p.center[1] - nadir[1]) / dn];
-      // 촬영 중심에서 바깥쪽 거리 t마다 점수가 가장 좋은 자리를 하나씩 고른 뒤,
-      // 그중 "점수 + 테두리 보임 비율"이 가장 큰 자리를 택한다. 점수만 보면 어두운 옥상
-      // (태양광으로 덮인 옥상 포함)이 밝은 바닥 쪽으로 끌려가는 경우가 있어서다.
-      const perT: Array<{ pos: Pt; score: number }> = [];
-      for (let t = -6; t <= R; t += 2) {
-        const sMax = 0.15 * Math.abs(t) + 6;
-        let tb: Pt = [0, 0];
-        let ts = -Infinity;
-        for (let s = -Math.floor(sMax / 2) * 2; s <= sMax; s += 2) {
-          const dx = Math.round(t * u[0] - s * u[1]);
-          const dy = Math.round(t * u[1] + s * u[0]);
-          const sc = c.p.score(dx, dy);
-          if (sc > ts) {
-            ts = sc;
-            tb = [dx, dy];
-          }
-        }
-        if (ts - c.zero >= ACCEPT_GAIN) perT.push({ pos: tb, score: ts });
-      }
-      let bestCombined = c.zero + edgeCoverage(c.ring, field);
-      for (const cand of perT) {
-        const comb = cand.score + edgeCoverage(shift(c.ring, cand.pos), field);
-        if (comb > bestCombined) {
-          bestCombined = comb;
-          best = cand.pos;
-          bs = cand.score;
-        }
-      }
-      if (best[0] !== 0 || best[1] !== 0) {
-        const r = refine(c.p, best, bs, 2);
-        const covHere = edgeCoverage(shift(c.ring, best), field);
-        if (edgeCoverage(shift(c.ring, r.best), field) >= covHere - COVERAGE_DROP_TOLERANCE) {
-          best = r.best;
-          bs = r.score;
-        }
-      }
-    } else {
-      // 촬영 중심을 추정할 수 없으면(확실한 동이 부족) 자유 탐색 결과를 확실한 경우에만 쓴다.
-      if (c.freeScore - c.zero > CONFIDENT_GAIN) {
-        best = c.free;
-        bs = c.freeScore;
-      }
-    }
-    // 점수가 충분히 좋아지고, 옮긴 자리에서 테두리가 원래 자리보다 덜 보이지 않을 때만 옮긴다.
-    // (어두운 옥상은 밝은 바닥 쪽으로 옮길수록 점수가 오르는 경우가 있어 테두리로 한 번 더 확인)
+  settle(movable);
+  // 점수가 높은 동부터 자리를 정한다. 원래 떨어져 있던 두 동이 같은 옥상에 놓이면 점수가 낮은 쪽은 옮기지 않는다.
+  // (영상에 없는 건물의 윤곽이 옆 동 옥상에 붙는 일을 막는다)
+  const placed: Array<{ from: Pt[]; to: Pt[] }> = [];
+  for (const { item, candidates, chosen } of [...movable].sort((a, b) => b.chosen.score - a.chosen.score)) {
+    const zero = candidates.find((c) => c.pos[0] === 0 && c.pos[1] === 0)!;
+    // 옮긴 자리에서 테두리가 원래 자리보다 덜 보이면 옮기지 않는다.
+    const moved = shift(item.ringPx, chosen.pos);
+    if (placed.some((o) => overlapShare(moved, o.to) > SAME_ROOF_SHARE && overlapShare(item.ringPx, o.from) <= SAME_ROOF_SHARE)) continue;
     if (
-      bs - c.zero >= ACCEPT_GAIN &&
-      edgeCoverage(shift(c.ring, best), field) >= edgeCoverage(c.ring, field) - COVERAGE_DROP_TOLERANCE
+      chosen.score >= ACCEPT_SCORE && chosen.score - zero.score >= ACCEPT_GAIN &&
+      edgeCoverage(moved, field) >= edgeCoverage(item.ringPx, field) - COVERAGE_DROP_TOLERANCE
     ) {
-      out[c.p.id] = [best[0] + 0, best[1] + 0];
+      out[item.id] = chosen.pos;
+      placed.push({ from: item.ringPx, to: moved });
     }
   }
 
@@ -384,5 +361,5 @@ export function autoAlign(img: RgbImage, items: AlignItem[], opts: AlignOptions 
     if (cov < COVERAGE_NOT_VISIBLE) notVisibleIds.push(item.id);
     else if (cov < COVERAGE_UNCERTAIN) uncertainIds.push(item.id);
   }
-  return { offsets: out, edgeCoverage: coverage, notVisibleIds, uncertainIds, nadir };
+  return { offsets: out, edgeCoverage: coverage, notVisibleIds, uncertainIds };
 }

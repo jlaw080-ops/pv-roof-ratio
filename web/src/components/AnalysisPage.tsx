@@ -231,7 +231,7 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
         </div>
         {autoCount > 0 && (
           <p className="small-notice">
-            항공영상에서 고층 건물은 옥상이 비스듬히 밀려 보이므로, 처음 분석할 때 {autoCount}개 동의 윤곽을 옥상 위치로 자동으로 옮겼습니다. 어긋난 동은 [윤곽 위치 맞추기]로 직접 옮길 수 있습니다.
+            항공영상에서 고층 건물은 옥상이 비스듬히 밀려 보이므로, 처음 분석할 때 {autoCount}개 동의 윤곽을 옥상 위치로 자동으로 옮겼습니다. 태양광은 노란 윤곽 안에서만 찾으므로, 윤곽이 옥상과 어긋난 동은 [윤곽 위치 맞추기]로 옮겨야 비율이 맞습니다.
           </p>
         )}
         {notVisibleCount > 0 && (

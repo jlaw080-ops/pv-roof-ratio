@@ -79,3 +79,67 @@ export function removeFlatRegions(mask: Uint8Array, img: RgbImage, opts: FlatOpt
   }
   return out;
 }
+
+/**
+ * 모듈 격자선이 없는 면 지우기.
+ *
+ * 태양광 모듈은 테두리와 줄 사이 틈이 "양옆보다 밝은 가는 선"으로 촘촘히 보인다. 난간·승강기탑 그늘은
+ * 색과 밝기 변화 폭이 비슷해도 가는 선이 드물다. 판정된 픽셀마다 주변 창 안의 판정 픽셀 중 선 픽셀의
+ * 비율을 구해 minLineFrac보다 낮으면 지운다.
+ *
+ * contrast를 15로 올리면 수색로 300의 격자선이 흐린 짙은 패널 6곳이 통째로 지워졌다. 8에서는 모두 남는다.
+ */
+export interface GridOptions {
+  /** 양옆보다 이만큼(0~255 밝기) 넘게 밝아야 선으로 본다. */
+  contrast?: number;
+  /** 비율을 재는 창의 한 변(m). */
+  windowM?: number;
+  minLineFrac?: number;
+}
+
+export function removeGridless(mask: Uint8Array, img: RgbImage, mPerPx: number, opts: GridOptions = {}): Uint8Array {
+  const contrast = 3 * (opts.contrast ?? 8);
+  const r = Math.max(1, Math.round((opts.windowM ?? 5) / mPerPx / 2));
+  const minFrac = opts.minLineFrac ?? 0.16;
+  const { width: w, height: h, data } = img;
+  // 선 폭은 0.2~0.4m쯤이라, 0.5m와 0.75m 떨어진 양옆과 견준다.
+  const gaps = [...new Set([0.5, 0.75].map((m) => Math.max(1, Math.round(m / mPerPx))))];
+  const lum = (i: number) => data[3 * i] + data[3 * i + 1] + data[3 * i + 2];
+  const isLine = (x: number, y: number): boolean => {
+    const i = y * w + x;
+    const min = lum(i) - contrast;
+    return gaps.some((d) =>
+      (x >= d && x + d < w && lum(i - d) < min && lum(i + d) < min)
+      || (y >= d && y + d < h && lum(i - d * w) < min && lum(i + d * w) < min));
+  };
+  // 누적합: 창 안의 판정 픽셀 수와 선 픽셀 수를 한 번에 센다.
+  const W1 = w + 1;
+  const count = new Int32Array(W1 * (h + 1));
+  const lines = new Int32Array(W1 * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let rowCount = 0;
+    let rowLines = 0;
+    for (let x = 0; x < w; x++) {
+      if (mask[y * w + x]) {
+        rowCount++;
+        if (isLine(x, y)) rowLines++;
+      }
+      const j = (y + 1) * W1 + x + 1;
+      count[j] = count[j - W1] + rowCount;
+      lines[j] = lines[j - W1] + rowLines;
+    }
+  }
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const top = Math.max(0, y - r) * W1;
+    const bottom = Math.min(h, y + r + 1) * W1;
+    for (let x = 0; x < w; x++) {
+      if (!mask[y * w + x]) continue;
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(w, x + r + 1);
+      const inWindow = (s: Int32Array) => s[bottom + x1] - s[top + x1] - s[bottom + x0] + s[top + x0];
+      if (inWindow(lines) >= minFrac * inWindow(count)) out[y * w + x] = 1;
+    }
+  }
+  return out;
+}

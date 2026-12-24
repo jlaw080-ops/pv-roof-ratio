@@ -65,15 +65,29 @@ describe('analyzeBuildings', () => {
     expect(r.metrics[0].arrayAreaM2).toBeCloseTo(30 * 30 * 0.04, 5);
   });
 
-  it('옥상 윤곽 밖 어레이는 기본으로 빼고, 찾을 여유(m)나 원래 자리 윤곽을 주면 센다(옥상 면적은 그대로)', () => {
+  it('옥상 윤곽 밖은 세지 않고, 윤곽 밖에 이어진 같은 색 면이 안쪽 어레이 모양을 바꾸지도 않는다', () => {
     const roof: Pt[] = [[11, 2], [18, 2], [18, 12], [11, 12]]; // 어레이(5~9) 바로 오른쪽에 어긋난 윤곽
-    const plain = analyzeBuildings(scene(), [{ id: 'a', ringPx: roof, denominatorM2: 70 }], 1, M);
-    expect(plain.metrics[0]!.arrayAreaM2).toBe(0);
-    const margin = analyzeBuildings(scene(), [{ id: 'a', ringPx: roof, denominatorM2: 70 }], 1, M, false, 3);
-    expect(margin.metrics[0]!.arrayAreaM2).toBeGreaterThan(0);
-    expect(margin.metrics[0]!.roofAreaM2).toBe(70);
-    const base = analyzeBuildings(scene(), [{ id: 'a', ringPx: roof, searchRingsPx: [sq], denominatorM2: 70 }], 1, M);
-    expect(base.metrics[0]!.arrayAreaM2).toBe(25);
+    const off = analyzeBuildings(scene(), [{ id: 'a', ringPx: roof, denominatorM2: 70 }], 1, M);
+    expect(off.metrics[0]!.arrayAreaM2).toBe(0);
+    expect(off.metrics[0]!.roofAreaM2).toBe(70);
+
+    // 0.2 m/px: 윤곽 안 30×30 어레이와, 윤곽 아래로 비스듬히 이어진 같은 색 옆벽
+    const img = solid(80, 80, [116, 114, 88]);
+    const stripe = (x: number, y: number) => img.data.set(y % 2 ? [60, 85, 80] : [95, 120, 115], 3 * (y * 80 + x));
+    for (let y = 10; y < 40; y++) for (let x = 10; x < 40; x++) stripe(x, y);
+    for (let y = 40; y < 70; y++) for (let x = 10 + (y - 40); x < 40 + (y - 40); x++) stripe(x, y);
+    const ring: Pt[] = [[0, 0], [80, 0], [80, 40], [0, 40]];
+    const r = analyzeBuildings(img, [{ id: 'a', ringPx: ring, denominatorM2: 100 }], 0.2, M);
+    expect(r.metrics[0]!.arrayAreaM2).toBeCloseTo(30 * 30 * 0.04, 5);
+  });
+
+  it('찾을 범위는 옥상 윤곽 밖이어도 그 안에서 센다', () => {
+    const roof: Pt[] = [[13, 2], [18, 2], [18, 12], [13, 12]];
+    const r = analyzeBuildings(scene(), [
+      { id: 'a', ringPx: roof, denominatorM2: 50 },
+      { id: 'detect:0', ringPx: sq, denominatorM2: 0, detect: true },
+    ], 1, M);
+    expect(r.totals.detectAreaM2).toBe(25);
   });
 
   it('drops blobs smaller than minBlobM2', () => {
