@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APARTMENT_NOTE, computeEnergy, defaultInputs, dutyRateOf, parseInputs, regionFromAddress } from './energy.js';
+import { APARTMENT_NOTE, compareRates, computeEnergy, defaultInputs, dutyRateOf, parseInputs, regionFromAddress } from './energy.js';
 
 const NOW = new Date('2026-12-24T00:00:00Z');
 const base = defaultInputs('서울 종로구 숭인로8길 80', NOW);
@@ -21,9 +21,16 @@ describe('computeEnergy', () => {
     const v = computeEnergy({ ...easy, floorAreaM2: 10_000, floorSource: 'manual', regionKey: '경기', useKey: 'office_public' }, { arrayAreaM2: 1000, moduleAreaM2: 700 });
     expect(v.demandKwh).toBeCloseTo(10_000 * 371.66 * 0.99, 3);
     expect(v.array.ratio).toBeCloseTo((180 * 1358 * 0.95) / (10_000 * 371.66 * 0.99), 9);
-    expect(v.dutyRate).toBe(0.36);
+    expect(v.compare).toMatchObject([{ rate: 0.36 }]);
     expect(v.notes).not.toContain(APARTMENT_NOTE);
     expect(computeEnergy(easy, { arrayAreaM2: 1, moduleAreaM2: 1 }).notes[0]).toBe(APARTMENT_NOTE);
+  });
+
+  it('uses the Seoul standard for apartments', () => {
+    const v = computeEnergy({ ...easy, floorAreaM2: 10_000, floorSource: 'manual' }, { arrayAreaM2: 1000, moduleAreaM2: 700 });
+    expect(v.demandKwh).toBeCloseTo(2_300_000, 3);
+    expect(v.array.ratio).toBeCloseTo((180 * 1358 * 0.95) / 2_300_000, 9);
+    expect(v.compare.map((c) => c.rate)).toEqual([0.115, 0.11, 0.105]);
   });
 
   it('corrects the projected area for tilt', () => {
@@ -49,6 +56,17 @@ describe('regionFromAddress', () => {
 describe('dutyRateOf', () => {
   it('follows the year table', () => {
     expect([2021, 2025, 2026, 2027, 2028, 2035].map(dutyRateOf)).toEqual([0.3, 0.34, 0.36, 0.36, 0.38, 0.4]);
+  });
+});
+
+describe('compareRates', () => {
+  it('gives the Seoul table only for Seoul apartments, and never guesses a missing year', () => {
+    const seoul = { useKey: 'apartment', regionKey: '서울' };
+    expect(compareRates({ ...seoul, year: 2024 }).map((c) => c.rate)).toEqual([0.105, 0.1, 0.095]);
+    expect(compareRates({ ...seoul, year: 2022 }).map((c) => c.rate)).toEqual([null]);
+    expect(compareRates({ ...seoul, year: 2028 }).map((c) => c.rate)).toEqual([null]);
+    expect(compareRates({ ...seoul, regionKey: '경기', year: 2026 }).map((c) => c.rate)).toEqual([0.36]);
+    expect(compareRates({ ...seoul, useKey: 'medical', year: 2026 }).map((c) => c.rate)).toEqual([0.36]);
   });
 });
 

@@ -14,9 +14,9 @@ export const SOURCES = {
     covers: '태양광 단위 에너지생산량과 원별 보정계수, 연도별 공급의무비율, 적용 대상',
   },
   seoul: {
-    label: '서울시 녹색건축물 설계기준(2016년판) 별첨 11: 공동주택은 숙박시설 값을 적용. 현행판 확인 필요',
-    url: 'https://seoulsolution.kr/sites/default/files/policy/2016%20%EC%84%9C%EC%9A%B8%EC%8B%9C%20%EB%85%B9%EC%83%89%EA%B1%B4%EC%B6%95%20%EC%84%A4%EA%B3%84%20%EA%B8%B0%EC%A4%80.pdf',
-    covers: '공동주택의 단위 에너지사용량',
+    label: '서울특별시 녹색건축물 설계기준 제2조제1항(서울특별시고시 제2025-7호, 2025. 1. 2. 시행, 2026. 12. 24. 확인)',
+    url: 'https://www.law.go.kr/자치법규/서울특별시녹색건축물설계기준',
+    covers: '공동주택의 단위 에너지사용량과 서울시 민간 공동주택 의무비율',
   },
   module: {
     label: '한화큐셀 Q.TRON XL-G2R.9/BFG 640W 데이터시트(2025-02)',
@@ -30,9 +30,9 @@ export const PV_YIELD = 1358;
 export const PV_FACTOR = 0.95;
 
 export interface UseOption { key: string; label: string; kwh: number }
-/** 용도별 단위 에너지사용량(kWh/㎡·yr). 첫 줄만 서울시 기준의 준용이고, 나머지는 고시 별표 2 그대로다. */
+/** 용도별 단위 에너지사용량(kWh/㎡·yr). 첫 줄만 서울시 기준(제2조제1항 주3)이고, 나머지는 고시 별표 2 그대로다. */
 export const USES: UseOption[] = [
-  { key: 'apartment', label: '공동주택(숙박시설 값 준용)', kwh: 526.55 },
+  { key: 'apartment', label: '공동주택(서울시 기준)', kwh: 230 },
   { key: 'correction', label: '교정 및 군사시설', kwh: 392.07 },
   { key: 'broadcast', label: '방송통신시설', kwh: 490.18 },
   { key: 'office_public', label: '업무시설(공공용)', kwh: 371.66 },
@@ -71,6 +71,16 @@ export const DUTY_RATES = [
   { from: 2026, rate: 0.36 }, { from: 2028, rate: 0.38 }, { from: 2030, rate: 0.4 },
 ];
 
+/**
+ * 서울시 민간 공동주택(신축 등)의 연도별 신재생에너지 의무설치 비율. 등급은 동별 세대수의 합계로 나눈다.
+ * 30세대 미만([라])은 다른 기준을 쓰므로 넣지 않았다. 고시 표에 있는 2023~2027년만 있다.
+ */
+export const SEOUL_APARTMENT_RATES: Array<{ label: string; rates: Record<number, number> }> = [
+  { label: '1,000세대 이상', rates: { 2023: 0.1, 2024: 0.105, 2025: 0.11, 2026: 0.115, 2027: 0.12 } },
+  { label: '300~1,000세대 미만', rates: { 2023: 0.095, 2024: 0.1, 2025: 0.105, 2026: 0.11, 2027: 0.115 } },
+  { label: '30~300세대 미만', rates: { 2023: 0.09, 2024: 0.095, 2025: 0.1, 2026: 0.105, 2027: 0.11 } },
+];
+
 export const ENERGY_NOTES = [
   '참고 계산입니다. 공공기관 설치의무화 제도는 공공기관 등이 신축·증축·개축하는 연면적 1,000㎡ 이상 건축물이 대상이고 주거용은 제외됩니다. 민간 아파트 단지의 의무 충족 여부를 판정하지 않습니다.',
   '태양광만 센 비율입니다. 지열·연료전지 등 다른 설비의 생산량은 들어 있지 않습니다.',
@@ -79,7 +89,7 @@ export const ENERGY_NOTES = [
 
 /** 공동주택을 골랐을 때만 붙이는 안내. */
 export const APARTMENT_NOTE =
-  '공동주택은 고시에 단위 에너지사용량이 없습니다. 서울시 녹색건축물 설계기준(2016년판)처럼 숙박시설 값 526.55 kWh/㎡·yr를 빌려 썼으며, 현행 기준은 확인하지 못했습니다. 다른 값을 쓰려면 용도에서 ‘직접 입력’을 고르세요.';
+  '공동주택의 단위 에너지사용량 230 kWh/㎡·yr는 서울시 녹색건축물 설계기준(제2025-7호) 값입니다. 2024년 1월 1일 이후 인허가를 신청한 사업부터 적용되는 값이므로, 그 전에 인허가를 신청한 단지나 서울 밖의 단지에는 참고로만 보세요. 같은 대지의 상가 등 비주거 부분은 따로 계산하는 기준이므로, 연면적에는 주거 부분만 넣는 것이 맞습니다.';
 
 export interface EnergyInputs {
   moduleW: number;
@@ -109,6 +119,8 @@ export interface EnergyFigure {
   /** 설치비율. 연면적·지역 등이 없으면 null. */
   ratio: number | null;
 }
+/** rate가 null이면 그 연도의 값이 고시 표에 없다는 뜻이다. */
+export interface CompareRate { label: string; rate: number | null; note: string }
 export interface EnergyView {
   inputs: EnergyInputs;
   wattPerM2: number;
@@ -116,8 +128,8 @@ export interface EnergyView {
   regionFactor: number | null;
   /** 예상 에너지사용량(kWh/yr). */
   demandKwh: number | null;
-  /** 고른 연도의 공공기관 공급의무비율(비교용). */
-  dutyRate: number;
+  /** 고른 연도의 의무비율(비교용). 서울 공동주택이면 서울시 기준, 아니면 공공기관 기준. */
+  compare: CompareRate[];
   array: EnergyFigure;
   module: EnergyFigure;
   notes: string[];
@@ -149,6 +161,19 @@ export function dutyRateOf(year: number): number {
   return rate;
 }
 
+export function compareRates(inputs: Pick<EnergyInputs, 'useKey' | 'regionKey' | 'year'>): CompareRate[] {
+  const { year } = inputs;
+  if (inputs.useKey !== 'apartment' || inputs.regionKey !== '서울') {
+    return [{ label: `공공기관 의무비율 ${year}년`, rate: dutyRateOf(year), note: '주거용·민간 건축물은 대상이 아님' }];
+  }
+  if (SEOUL_APARTMENT_RATES[0].rates[year] === undefined) {
+    return [{ label: `서울시 민간 공동주택 의무비율 ${year}년`, rate: null, note: '현행 고시 표에는 2023~2027년만 있음' }];
+  }
+  return SEOUL_APARTMENT_RATES.map((g) => ({
+    label: `서울시 민간 공동주택 의무비율 ${year}년, ${g.label}`, rate: g.rates[year], note: '태양광 외 설비와 대체 비율까지 합쳐 채우는 값',
+  }));
+}
+
 function seoulYear(now: Date): number {
   return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric' }).format(now));
 }
@@ -177,7 +202,7 @@ export function computeEnergy(inputs: EnergyInputs, areas: { arrayAreaM2: number
     return { areaM2, capacityKw, rawKwh, productionKwh, ratio: demandKwh ? productionKwh / demandKwh : null };
   };
   return {
-    inputs, wattPerM2, unitUseKwh, regionFactor, demandKwh, dutyRate: dutyRateOf(inputs.year),
+    inputs, wattPerM2, unitUseKwh, regionFactor, demandKwh, compare: compareRates(inputs),
     array: figure(areas.arrayAreaM2, inputs.fillPct / 100),
     // 모듈 픽셀은 이미 모듈만 센 면적이므로 틈을 빼지 않는다.
     module: figure(areas.moduleAreaM2, 1),

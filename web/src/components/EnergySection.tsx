@@ -99,7 +99,7 @@ export default function EnergySection({ analysisId, energy, registry, onEnergy }
                 <option value="">고르세요</option>
                 {basis.regions.map((r) => <option key={r.key} value={r.key}>{r.key} {r.factor.toFixed(2)}</option>)}
               </select>
-              <label htmlFor="e-y">비교할 연도</label>
+              <label htmlFor="e-y">비교할 연도(인허가 신청)</label>
               <select id="e-y" value={inputs.year} onChange={(e) => change({ year: Number(e.target.value) })}>
                 {years(inputs.year).map((y) => <option key={y} value={y}>{y}년</option>)}
               </select>
@@ -152,7 +152,9 @@ export function EnergyTable({ energy }: { energy: EnergyView }) {
         <tr><td>신재생에너지 생산량(보정 후)</td><td>{kwh(a.productionKwh)}</td><td>{kwh(b.productionKwh)}</td></tr>
         <tr><td>예상 에너지사용량</td><td colSpan={2}>{energy.demandKwh === null ? '—' : kwh(energy.demandKwh)}</td></tr>
         <tr><td>신재생에너지 설치비율(태양광만)</td><td><strong>{pct2(a.ratio)}</strong></td><td>{pct2(b.ratio)}</td></tr>
-        <tr><td>(비교) 공공기관 의무비율 {energy.inputs.year}년</td><td colSpan={2}>{(energy.dutyRate * 100).toFixed(0)}% · 주거용은 대상 아님</td></tr>
+        {energy.compare.map((c) => (
+          <tr key={c.label}><td>(비교) {c.label}</td><td colSpan={2}>{c.rate === null ? '' : `${Number((c.rate * 100).toFixed(1))}% · `}{c.note}</td></tr>
+        ))}
       </tbody>
     </table>
   );

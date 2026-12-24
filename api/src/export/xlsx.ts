@@ -45,7 +45,7 @@ function addEnergySheet(wb: ExcelJS.Workbook, v: AnalysisView): void {
   both('지역계수', e.regionFactor, f('B13', e.regionFactor), i.regionKey ?? '지역을 고르지 않음', '0.00'); // 13
   both('예상 에너지사용량(kWh/yr)', f('B11*B12*B13', e.demandKwh), f('C11*C12*C13', e.demandKwh), '연면적 × 단위 에너지사용량 × 지역계수', N0); // 14
   both('신재생에너지 설치비율(태양광만)', f('IF(B14>0,B10/B14,"계산 불가")', e.array.ratio), f('IF(C14>0,C10/C14,"계산 불가")', e.module.ratio), '신재생에너지 생산량 ÷ 예상 에너지사용량. 건축면적 대비 비율과 다른 값', '0.00%'); // 15
-  both(`(비교) 공공기관 공급의무비율 ${i.year}년`, e.dutyRate, e.dutyRate, '주거용·민간 건축물은 대상이 아님', PCT_FMT); // 16
+  for (const c of e.compare) both(`(비교) ${c.label}`, c.rate ?? '표에 없음', c.rate ?? '표에 없음', c.note, '0.0%'); // 16부터
   ws.addRow([]);
   for (const n of e.notes) ws.addRow([n]);
   for (const s of Object.values(SOURCES)) ws.addRow([`출처(${s.covers}): ${s.label} ${s.url}`]);

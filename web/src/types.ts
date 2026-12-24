@@ -75,7 +75,7 @@ export interface EnergyInputs {
 export interface EnergyFigure { areaM2: number; capacityKw: number; rawKwh: number; productionKwh: number; ratio: number | null }
 export interface EnergyView {
   inputs: EnergyInputs; wattPerM2: number; unitUseKwh: number | null; regionFactor: number | null;
-  demandKwh: number | null; dutyRate: number; array: EnergyFigure; module: EnergyFigure; notes: string[];
+  demandKwh: number | null; compare: Array<{ label: string; rate: number | null; note: string }>; array: EnergyFigure; module: EnergyFigure; notes: string[];
 }
 export interface AnalysisView {
   id: string; createdAt: string; address: string;
