@@ -3,6 +3,19 @@ export function pct(r: number | null): string {
   return `${(r * 100).toFixed(1)}%`;
 }
 
+/** 작은 비율도 구분되도록 소수 둘째 자리까지. */
+export function pct2(r: number | null): string {
+  return r === null || !Number.isFinite(r) ? '계산 불가' : `${(r * 100).toFixed(2)}%`;
+}
+
+export function kw(v: number): string {
+  return `${v.toLocaleString('en-US', { maximumFractionDigits: 1 })} kW`;
+}
+
+export function kwh(v: number): string {
+  return `${Math.round(v).toLocaleString('en-US')} kWh/yr`;
+}
+
 export function m2(a: number): string {
   return `${Math.round(a).toLocaleString('en-US')} ㎡`;
 }

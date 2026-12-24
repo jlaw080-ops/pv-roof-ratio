@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { partlyOffImageIds } from '../adjust';
-import { ApiError, apiUrl, getAnalysis, xlsxUrl } from '../api';
+import { ApiError, apiUrl, getAnalysis, getEnergyBasis, xlsxUrl, type EnergyBasis } from '../api';
 import { m2, pct, seoulDate } from '../format';
 import { analysisHash } from '../route';
-import type { AnalysisView, PvParams } from '../types';
+import type { AnalysisView, EnergyView, PvParams } from '../types';
 import BuildingTable from './BuildingTable';
+import { EnergyTable } from './EnergySection';
 import StaticOverlay from './StaticOverlay';
 import '../print.css';
 
@@ -104,6 +105,8 @@ function Report({ view }: { view: AnalysisView }) {
           </table>
         </section>
 
+        {view.energy && <EnergyReport energy={view.energy} />}
+
         <section className="report__section">
           <h3>분석 영상</h3>
           <figure className="report__figure">
@@ -153,5 +156,34 @@ function Report({ view }: { view: AnalysisView }) {
         </section>
       </article>
     </div>
+  );
+}
+
+/** 보고서의 용량·신재생 설치비율. 어떤 가정으로 나온 값인지 함께 적는다. */
+function EnergyReport({ energy }: { energy: EnergyView }) {
+  const [basis, setBasis] = useState<EnergyBasis | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getEnergyBasis().then((b) => { if (alive) setBasis(b); }, () => undefined);
+    return () => { alive = false; };
+  }, []);
+  const i = energy.inputs;
+  const use = i.useKey === basis?.customUse ? '직접 입력' : basis?.uses.find((u) => u.key === i.useKey)?.label ?? '';
+  return (
+    <section className="report__section">
+      <h3>설치 용량과 신재생에너지 설치비율</h3>
+      <EnergyTable energy={energy} />
+      <table className="report-kv">
+        <tbody>
+          <tr><th>모듈 가정</th><td>{i.moduleW}W, {i.moduleLongMm} × {i.moduleShortMm}mm ({energy.wattPerM2.toFixed(1)} W/㎡), 점유율 {i.fillPct}%, 경사각 {i.tiltDeg > 0 ? `${i.tiltDeg}°` : '보정 안 함'}</td></tr>
+          <tr><th>연면적(주차장 제외)</th><td>{i.floorAreaM2 === null ? '입력하지 않음' : `${m2(i.floorAreaM2)} (${i.floorSource === 'registry' ? '건축물대장' : '직접 입력'})`}</td></tr>
+          <tr><th>단위 에너지사용량</th><td>{energy.unitUseKwh === null ? '입력하지 않음' : `${energy.unitUseKwh} kWh/㎡·yr`} {use}</td></tr>
+          <tr><th>지역계수</th><td>{energy.regionFactor === null ? '고르지 않음' : `${energy.regionFactor.toFixed(2)} (${i.regionKey})`}</td></tr>
+          {basis && <tr><th>태양광 생산량 기준</th><td>{basis.pvYield.toLocaleString('en-US')} kWh/kW·yr × 보정계수 {basis.pvFactor} (고정식)</td></tr>}
+        </tbody>
+      </table>
+      <ul className="report__list">{energy.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+      {basis && <ul className="report__list small-notice">{basis.sources.map((s) => <li key={s.url}>{s.covers}: {s.label}</li>)}</ul>}
+    </section>
   );
 }

@@ -1,5 +1,6 @@
 import type { GeoImage, LonLat, Pt } from './geo/tile-math.js';
 import type { BuildingMetrics, Totals } from './pv/analyze.js';
+import type { EnergyInputs, EnergyView } from './energy/energy.js';
 import type { PvParams } from './pv/classify.js';
 
 export type { LonLat };
@@ -28,6 +29,8 @@ export interface AdjustState {
    * 계산에는 쓰지 않는다(카카오에서 그린 도형은 저장 전에 이만큼 되돌려 바닥 윤곽 자리로 옮긴다).
    */
   kakaoOffsets?: Record<string, LonLat>;
+  /** 용량·신재생 설치비율 가정값. 판정과 무관해서 PUT /analyses/:id/energy로만 바꾼다(다시 계산해도 남는다). */
+  energy?: EnergyInputs;
 }
 export interface ManualArray {
   ring: LonLat[];
@@ -57,6 +60,8 @@ export interface AnalysisView {
   detectResults: DetectResult[];
   /** state.manualArrays와 같은 순서로, 각 도형이 속한 동 id(어느 동 윤곽에도 안 들면 null). */
   manualAssignedIds: Array<string | null>;
+  /** 설치 용량(kW)과 신재생에너지 설치비율(참고 계산). */
+  energy: EnergyView;
   notice: string; disclaimer: string;                          // Global Constraints의 두 문구
 }
 export interface ImageCheck {

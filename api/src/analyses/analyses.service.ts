@@ -14,6 +14,7 @@ import {
   StitchService,
   bboxOfBuildings,
 } from '../imagery/stitch.service.js';
+import { computeEnergy, defaultInputs, type EnergyInputs, type EnergyView } from '../energy/energy.js';
 import { DISCLAIMER, NOTICE } from '../notices.js';
 import { autoAlign } from '../pv/align.js';
 import { analyzeBuildings, type AnalyzeItem } from '../pv/analyze.js';
@@ -183,7 +184,16 @@ export class AnalysesService {
     const computed = await this.compute(image, row.geo, row.buildings, state);
     const result = { ...computed.result, autoOffsets: row.result.autoOffsets ?? {}, imageCheck: row.result.imageCheck };
     await this.repo.update(id, state, result, computed.maskPng);
-    return this.view({ ...row, state, result }, computed.maskPng);
+    // 계산하는 동안 바뀌었을 수 있으므로 용량 가정값은 지금 저장된 것을 쓴다.
+    const energy = (await this.load(id)).state.energy;
+    return this.view({ ...row, state: { ...state, ...(energy ? { energy } : {}) }, result }, computed.maskPng);
+  }
+
+  /** 용량·설치비율 가정값을 저장한다. 면적 판정은 다시 하지 않는다. */
+  async setEnergy(id: string, energy: EnergyInputs): Promise<EnergyView> {
+    const row = await this.load(id);
+    await this.repo.updateEnergy(id, energy);
+    return computeEnergy(energy, row.result.totals);
   }
 
   /** 저장된 결과와 마스크로 보여 준다. 영상을 풀거나 다시 계산하지 않는다. */
@@ -306,6 +316,7 @@ export class AnalysesService {
       imageCheck: row.result.imageCheck ?? { notVisibleIds: [], uncertainIds: [] },
       pvOutlines: row.result.pvOutlines ?? {},
       manualAssignedIds: assignManualArrays(row.state.manualArrays ?? [], row.buildings.filter((b) => !row.state.excludedIds.includes(b.id)), row.geo),
+      energy: computeEnergy(row.state.energy ?? defaultInputs(row.address), row.result.totals),
       notice: NOTICE,
       disclaimer: DISCLAIMER,
     };

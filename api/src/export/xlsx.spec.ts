@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { DISCLAIMER, NOTICE } from '../notices.js';
+import { computeEnergy, defaultInputs } from '../energy/energy.js';
 import { DEFAULT_PARAMS } from '../pv/classify.js';
 import type { AnalysisView } from '../types.js';
 import { BUILDING_COLUMNS, buildWorkbook } from './xlsx.js';
@@ -26,6 +27,7 @@ function view(): AnalysisView {
     imageCheck: { notVisibleIds: [], uncertainIds: [] },
     pvOutlines: {}, detectResults: [],
     manualAssignedIds: [],
+    energy: computeEnergy({ ...defaultInputs('서울', new Date('2026-12-24T00:00:00Z')), floorAreaM2: 1000, floorSource: 'manual' }, { arrayAreaM2: 49, moduleAreaM2: 25 }),
     notice: NOTICE,
     disclaimer: DISCLAIMER,
   };
@@ -38,6 +40,16 @@ async function load(v = view()) {
 }
 
 describe('buildWorkbook', () => {
+  it('writes capacity and renewable ratio as formulas with cached results', async () => {
+    const v = view();
+    const ws = (await load(v)).getWorksheet('용량·신재생비율')!;
+    expect(ws.getCell('A7').value).toBe('추정 설치 용량(kW)');
+    expect(ws.getCell('B7').value).toMatchObject({ formula: 'B2*B3/COS(RADIANS(B6))*B4/B5/1000', result: v.energy.array.capacityKw });
+    expect(ws.getCell('A15').value).toBe('신재생에너지 설치비율(태양광만)');
+    expect(ws.getCell('B15').result).toBeCloseTo(v.energy.array.ratio!, 9);
+    expect(ws.getCell('D12').value).toContain('공동주택');
+  });
+
   it('writes the 동별 sheet', async () => {
     const wb = await load();
     const ws = wb.getWorksheet('동별')!;

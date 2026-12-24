@@ -8,7 +8,7 @@ describe('RegistryClient', () => {
   it('reads titles across pages and builds the query', async () => {
     const urls: string[] = [];
     const pages = [
-      { response: { body: { totalCount: 3, items: { item: [{ dongNm: '101동', archArea: '500.5', mainAtchGbCdNm: '주건축물' }, { dongNm: '102동', archArea: 400 }] } } } },
+      { response: { body: { totalCount: 3, items: { item: [{ dongNm: '101동', archArea: '500.5', totArea: '9000.5', indrAutoArea: '900', indrMechArea: 100, vlRatEstmTotArea: 7000, mainAtchGbCdNm: '주건축물' }, { dongNm: '102동', archArea: 400 }] } } } },
       { response: { body: { totalCount: 3, items: { item: { dongNm: '경비실', archArea: '20', mainAtchGbCdNm: '부속건축물' } } } } },
     ];
     const fetchFn = vi.fn(async (u: string) => {
@@ -17,6 +17,8 @@ describe('RegistryClient', () => {
     }) as unknown as typeof fetch;
     const rows = await new RegistryClient('k+/=', fetchFn).titles(J);
     expect(rows.map((r) => r.archAreaM2)).toEqual([500.5, 400, 20]);
+    expect(rows[0].floor).toEqual({ totalM2: 9000.5, parkingM2: 1000, farM2: 7000 });
+    expect(rows[1].floor).toEqual({ totalM2: 0, parkingM2: 0, farM2: 0 });
     expect(urls[0]).toContain('sigunguCd=11380&bjdongCd=10100&platGbCd=0&bun=0012&ji=0003');
     expect(urls[0]).toContain('serviceKey=k%2B%2F%3D');
   });
@@ -38,16 +40,16 @@ describe('RegistryClient', () => {
 
 describe('summarize', () => {
   const titles = [
-    { dongNm: '101동', bldNm: '', archAreaM2: 500, purpose: '공동주택', useAprDay: '', kind: '주건축물' },
-    { dongNm: '경비실', bldNm: '', archAreaM2: 20, purpose: '', useAprDay: '', kind: '부속건축물' },
+    { dongNm: '101동', bldNm: '', archAreaM2: 500, floor: { totalM2: 9000, parkingM2: 1000, farM2: 7000 }, purpose: '공동주택', useAprDay: '', kind: '주건축물' },
+    { dongNm: '경비실', bldNm: '', archAreaM2: 20, floor: { totalM2: 20, parkingM2: 0, farM2: 20 }, purpose: '', useAprDay: '', kind: '부속건축물' },
   ];
   it('prefers the recap area', () => {
-    const v = summarize('x', [{ bldNm: 'A', archAreaM2: 530, mainBldCnt: 1, useAprDay: '' }], titles);
-    expect(v).toMatchObject({ archAreaM2: 530, source: 'recap', titlesSumM2: 520, mainCount: 1 });
+    const v = summarize('x', [{ bldNm: 'A', archAreaM2: 530, floor: { totalM2: 12000, parkingM2: 3000, farM2: 8000 }, mainBldCnt: 1, useAprDay: '' }], titles);
+    expect(v).toMatchObject({ archAreaM2: 530, source: 'recap', titlesSumM2: 520, mainCount: 1, floor: { totalM2: 12000, parkingM2: 3000, farM2: 8000 } });
   });
   it('falls back to the sum of titles', () => {
-    expect(summarize('x', [], titles)).toMatchObject({ archAreaM2: 520, source: 'titles' });
-    expect(summarize('x', [], [])).toMatchObject({ archAreaM2: 0, source: 'none' });
+    expect(summarize('x', [], titles)).toMatchObject({ archAreaM2: 520, source: 'titles', floor: { totalM2: 9020, parkingM2: 1000, farM2: 7020 } });
+    expect(summarize('x', [], [])).toMatchObject({ archAreaM2: 0, source: 'none', floor: null });
   });
 });
 

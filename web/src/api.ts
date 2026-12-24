@@ -1,5 +1,5 @@
 import type { Batch, BatchItem, BatchSummary } from './batch';
-import type { AdjustState, AnalysisSummary, AnalysisView, Building, LonLat } from './types';
+import type { AdjustState, AnalysisSummary, AnalysisView, Building, EnergyInputs, EnergyView, LonLat } from './types';
 
 const NETWORK_MESSAGE = '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 const BAD_RESPONSE_MESSAGE = '서버 응답을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.';
@@ -82,7 +82,7 @@ export function geocode(query: string): Promise<{ lon: number; lat: number; addr
   return request(`/api/geocode?query=${encodeURIComponent(query)}`);
 }
 
-export interface RegistryView { jibun: string; archAreaM2: number; mainCount: number; titlesSumM2: number; source: 'recap' | 'titles' | 'none' }
+export interface RegistryView { jibun: string; archAreaM2: number; mainCount: number; titlesSumM2: number; source: 'recap' | 'titles' | 'none'; floor?: { totalM2: number; parkingM2: number; farM2: number } | null }
 
 export function getRegistry(address: string, lon: number | null, lat: number | null): Promise<RegistryView> {
   const q = new URLSearchParams({ address });
@@ -104,6 +104,27 @@ export function runAnalysis(id: string, state: AdjustState): Promise<AnalysisVie
 
 export function getAnalysis(id: string): Promise<AnalysisView> {
   return request(`/api/analyses/${encodeURIComponent(id)}`);
+}
+
+/** 용량·설치비율 가정값 저장. 면적 판정은 다시 하지 않는다. */
+export function saveEnergy(id: string, inputs: EnergyInputs): Promise<EnergyView> {
+  return request(`/api/analyses/${encodeURIComponent(id)}/energy`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(inputs),
+  });
+}
+
+export interface EnergyBasis {
+  uses: Array<{ key: string; label: string; kwh: number }>;
+  customUse: string;
+  regions: Array<{ key: string; factor: number }>;
+  pvYield: number;
+  pvFactor: number;
+  sources: Array<{ label: string; url: string; covers: string }>;
+}
+export function getEnergyBasis(): Promise<EnergyBasis> {
+  return request('/api/energy/basis');
 }
 
 export function listAnalyses(): Promise<AnalysisSummary[]> {
