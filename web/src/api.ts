@@ -159,7 +159,7 @@ export function saveBatchItem(id: string, index: number, item: BatchItem): Promi
 export interface BasisView { date: string | null; requiredRate: number | null; requiredLabel: string; pvRatio: number | null; share: number | null; assumed: boolean }
 export interface AnalysisRow {
   index: number; name: string; address: string; region: string | null; households: number | null;
-  analysisId: string | null; reviewed: boolean; arrayAreaM2: number | null; capacityKw: number | null;
+  analysisId: string | null; reviewed: boolean; arrayAreaM2: number | null; buildingAreaM2: number | null; buildingAreaSource: 'list' | 'registry' | 'outline' | null; roofRatio: number | null; capacityKw: number | null;
   floorAreaM2: number | null; floorSource: 'list' | 'registry' | null; first: BasisView; change: BasisView; notes: string[];
 }
 export interface BasisSummary { compared: number; over: number; medianPvRatio: number | null; medianRequiredRate: number | null; medianShare: number | null }

@@ -8,7 +8,7 @@ const UNKNOWN_ERROR = '알 수 없는 오류가 발생했습니다. 잠시 후 �
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : UNKNOWN_ERROR);
 
 type Basis = 'change' | 'first';
-type Sort = 'index' | 'share' | 'date';
+type Sort = 'index' | 'share' | 'date' | 'roof';
 const BASIS_LABEL: Record<Basis, string> = { change: '착공 전 변경인가', first: '최초 인가' };
 
 interface Props {
@@ -161,6 +161,7 @@ export default function BatchAnalysisView({ id, items, busy, save }: Props) {
   const noFloor = items.filter((x) => !x.floorAreaM2).length;
   const rows = data.rows.slice().sort((a, b) => {
     if (sort === 'share') return (b[basis].share ?? -1) - (a[basis].share ?? -1);
+    if (sort === 'roof') return (b.roofRatio ?? -1) - (a.roofRatio ?? -1);
     if (sort === 'date') return (a[basis].date ?? '9999').localeCompare(b[basis].date ?? '9999');
     return a.index - b.index;
   });
@@ -202,14 +203,14 @@ export default function BatchAnalysisView({ id, items, busy, save }: Props) {
 
       <h3>단지별 표</h3>
       <div className="toolbar">
-        {([['index', '번호순'], ['share', '채운 몫 큰 순'], ['date', '인가일순']] as const).map(([k, label]) => (
+        {([['index', '번호순'], ['share', '채운 몫 큰 순'], ['date', '인가일순'], ['roof', '건축면적 대비 큰 순']] as const).map(([k, label]) => (
           <button key={k} type="button" className={sort === k ? 'secondary active' : 'secondary'} aria-pressed={sort === k} onClick={() => setSort(k)}>{label}</button>
         ))}
       </div>
       <div className="table-wrap">
         <table className="results-table">
           <thead>
-            <tr><th>#</th><th>단지</th><th>{BASIS_LABEL[basis]}일</th><th>당시 의무비율</th><th>태양광 비율</th><th>채운 몫</th><th>추정 용량</th><th>연면적(주차장 제외)</th><th>확인할 점</th></tr>
+            <tr><th>#</th><th>단지</th><th>건축면적</th><th>태양광 면적</th><th>건축면적 대비</th><th>{BASIS_LABEL[basis]}일</th><th>당시 의무비율</th><th>태양광 비율</th><th>채운 몫</th><th>추정 용량</th><th>연면적(주차장 제외)</th><th>확인할 점</th></tr>
           </thead>
           <tbody>
             {rows.map((r) => {
@@ -218,6 +219,9 @@ export default function BatchAnalysisView({ id, items, busy, save }: Props) {
                 <tr key={r.index}>
                   <td>{r.index + 1}</td>
                   <td>{r.analysisId ? <a href={analysisHash(r.analysisId)} target="_blank" rel="noreferrer">{r.name}</a> : r.name}</td>
+                  <td>{r.buildingAreaM2 === null ? '—' : <>{m2(r.buildingAreaM2)}<span className="small"> {r.buildingAreaSource === 'list' ? '목록' : r.buildingAreaSource === 'registry' ? '대장' : r.buildingAreaSource === 'outline' ? '윤곽' : ''}</span></>}</td>
+                  <td>{r.arrayAreaM2 === null ? '—' : m2(r.arrayAreaM2)}</td>
+                  <td>{r.roofRatio === null ? '—' : pct(r.roofRatio)}</td>
                   <td>{v.date ?? '—'}</td>
                   <td>{v.requiredLabel}</td>
                   <td>{v.pvRatio === null ? '—' : pct2(v.pvRatio)}{v.assumed && v.pvRatio !== null && <span className="badge badge--low">가정</span>}</td>
