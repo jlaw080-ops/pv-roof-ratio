@@ -14,6 +14,8 @@ import {
 } from '@nestjs/common';
 import { BATCHES_REPOSITORY, type BatchesRepository } from './batches.repository.js';
 import type { Batch, BatchItem, BatchSummary } from './batches.types.js';
+import { validDate } from '../energy/energy.js';
+import { analyzeBatch, type BatchAnalysis } from './batches.analysis.js';
 import { buildBatchWorkbook } from './batches.xlsx.js';
 
 const BAD_BATCH_MESSAGE = '목록 형식이 올바르지 않습니다.';
@@ -49,7 +51,11 @@ function parseItem(v: unknown): BatchItem | null {
     optional(v.ratioRef, isNumOrNull) &&
     optional(v.flags, (x) => Array.isArray(x) && x.length <= 20 && x.every((f) => isStr(f, 40))) &&
     optional(v.error, (x) => isStr(x, 500)) &&
-    optional(v.reviewed, (x) => typeof x === 'boolean');
+    optional(v.reviewed, (x) => typeof x === 'boolean') &&
+    optional(v.firstPermitDate, (x) => x === null || validDate(x)) &&
+    optional(v.changePermitDate, (x) => x === null || validDate(x)) &&
+    optional(v.floorAreaM2, (x) => x === null || (typeof x === 'number' && Number.isFinite(x) && x > 0 && x <= 1e8)) &&
+    optional(v.floorSource, (x) => x === 'list' || x === 'registry');
   if (!ok) return null;
   const item: BatchItem = {
     name: v.name as string, address: v.address as string,
@@ -57,7 +63,7 @@ function parseItem(v: unknown): BatchItem | null {
     listedAreaM2: v.listedAreaM2 as number | null, completionDate: v.completionDate as string | null,
     households: v.households as number | null, status: v.status as BatchItem['status'],
   };
-  for (const k of ['analysisId', 'ratioArray', 'ratioModule', 'denominatorM2', 'arrayAreaM2', 'regAreaM2', 'regMainCount', 'regError', 'refDenomM2', 'refSource', 'ratioRef', 'buildingCount', 'flags', 'error', 'reviewed'] as const) {
+  for (const k of ['analysisId', 'ratioArray', 'ratioModule', 'denominatorM2', 'arrayAreaM2', 'regAreaM2', 'regMainCount', 'regError', 'refDenomM2', 'refSource', 'ratioRef', 'buildingCount', 'flags', 'error', 'reviewed', 'firstPermitDate', 'changePermitDate', 'floorAreaM2', 'floorSource'] as const) {
     if (v[k] !== undefined) (item as unknown as Record<string, unknown>)[k] = v[k];
   }
   return item;
@@ -93,6 +99,12 @@ export class BatchesController {
       disposition: `attachment; filename="pv-batch-${id.slice(0, 8)}.xlsx"`,
       length: buf.length,
     });
+  }
+
+  /** 인가 시점의 의무비율과 태양광에 의한 비율을 단지별로 견준다. */
+  @Get(':id/analysis')
+  async analysis(@Param('id') id: string): Promise<BatchAnalysis> {
+    return analyzeBatch(await this.load(id));
   }
 
   @Get(':id')
