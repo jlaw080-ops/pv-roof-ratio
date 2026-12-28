@@ -25,6 +25,11 @@ export interface AnalysisRow {
   analysisId: string | null;
   reviewed: boolean;
   arrayAreaM2: number | null;
+  /** 건축면적(대표 분모: 목록 → 대장 → 윤곽)과 그 출처. */
+  buildingAreaM2: number | null;
+  buildingAreaSource: 'list' | 'registry' | 'outline' | null;
+  /** 어레이 면적 ÷ 건축면적. */
+  roofRatio: number | null;
   capacityKw: number | null;
   floorAreaM2: number | null;
   floorSource: 'list' | 'registry' | null;
@@ -116,6 +121,9 @@ export function analyzeBatch(b: Batch): BatchAnalysis {
       index, name: it.name, address: it.address, region, households: it.households,
       analysisId: it.analysisId ?? null, reviewed: it.reviewed === true,
       arrayAreaM2: measured ? it.arrayAreaM2! : null,
+      buildingAreaM2: measured ? (it.refDenomM2 ?? null) : null,
+      buildingAreaSource: measured ? (it.refSource ?? null) : null,
+      roofRatio: measured && it.refDenomM2 ? it.arrayAreaM2! / it.refDenomM2 : null,
       capacityKw: measured ? computeEnergy(defaultInputs(it.address), { arrayAreaM2: it.arrayAreaM2!, moduleAreaM2: 0 }).array.capacityKw : null,
       floorAreaM2: it.floorAreaM2 ?? null, floorSource: it.floorAreaM2 ? (it.floorSource ?? null) : null,
       first, change, notes,

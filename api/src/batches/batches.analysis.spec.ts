@@ -6,7 +6,7 @@ import type { Batch, BatchItem } from './batches.types.js';
 const item = (over: Partial<BatchItem>): BatchItem => ({
   name: '단지', address: '서울 송파구 올림픽로 1', lat: 37.5, lon: 127.1, coordPrecise: true,
   listedAreaM2: 10000, completionDate: '2024-01-01', households: 1200, status: 'done',
-  arrayAreaM2: 1000, floorAreaM2: 100000, floorSource: 'registry', reviewed: true, ...over,
+  arrayAreaM2: 1000, refDenomM2: 10000, refSource: 'list', floorAreaM2: 100000, floorSource: 'registry', reviewed: true, ...over,
 });
 const batch = (items: BatchItem[]): Batch => ({ id: 'b', name: '목록', createdAt: '2026-01-01T00:00:00Z', items });
 
@@ -32,6 +32,7 @@ describe('analyzeBatch', () => {
     const a = analyzeBatch(batch([item({ firstPermitDate: '2016-04-28', changePermitDate: '2021-08-10' })]));
     const r = a.rows[0];
     expect(r.capacityKw).toBeCloseTo(217.5, 0);
+    expect(r).toMatchObject({ buildingAreaM2: 10000, buildingAreaSource: 'list', roofRatio: 0.1 });
     expect(r.change.pvRatio).toBeCloseTo(0.02004, 4);
     expect(r.change.requiredRate).toBe(0.08);
     expect(r.change.share).toBeCloseTo(0.2505, 3);

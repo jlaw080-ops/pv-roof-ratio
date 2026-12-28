@@ -95,8 +95,8 @@ describe('BatchesController', () => {
     await wb.xlsx.load(x.body as Buffer);
     const ws = wb.getWorksheet('결과 분석')!;
     expect(ws.getCell('B2').value).toBe('가');
-    expect(ws.getCell('H2').value).toBe('2021-08-10');
-    expect(ws.getCell('I2').value).toBe(0.08);
+    expect(ws.getCell('J2').value).toBe('2021-08-10');
+    expect(ws.getCell('K2').value).toBe(0.08);
   });
 
   it('DELETE 로 목록을 지우면 목록에서 빠지고, 다시 지우면 404', async () => {

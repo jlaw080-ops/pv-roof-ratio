@@ -23,7 +23,7 @@ export const BATCH_COLUMNS = [
 ] as const;
 
 export const ANALYSIS_COLUMNS = [
-  '번호', '단지명', '지역', '세대수', '어레이 면적(㎡)', '추정 용량(kW)', '연면적(㎡, 주차장 제외)',
+  '번호', '단지명', '지역', '세대수', '건축면적(㎡)', '어레이 면적(㎡)', '건축면적 대비 어레이 면적', '추정 용량(kW)', '연면적(㎡, 주차장 제외)',
   '착공 전 변경인가일', '당시 의무비율', '태양광 비율', '의무비율 가운데 태양광이 채운 몫',
   '최초 인가일', '당시 의무비율(최초)', '태양광 비율(최초)', '확인할 점',
 ] as const;
@@ -64,17 +64,18 @@ export async function buildBatchWorkbook(b: Batch): Promise<Buffer> {
   as.addRow([...ANALYSIS_COLUMNS]).font = { bold: true };
   as.columns = ANALYSIS_COLUMNS.map((h) => ({ width: Math.max(12, h.length + 4) }));
   as.getColumn(2).width = 28;
-  as.getColumn(15).width = 50;
+  as.getColumn(17).width = 50;
   for (const r of a.rows) {
     const row = as.addRow([
-      r.index + 1, r.name, r.region ?? '', r.households, r.arrayAreaM2, r.capacityKw, r.floorAreaM2,
+      r.index + 1, r.name, r.region ?? '', r.households, r.buildingAreaM2, r.arrayAreaM2, r.roofRatio, r.capacityKw, r.floorAreaM2,
       r.change.date, r.change.requiredRate ?? r.change.requiredLabel, r.change.pvRatio, r.change.share,
       r.first.date, r.first.requiredRate ?? r.first.requiredLabel, r.first.pvRatio, r.notes.join(', '),
     ]);
-    for (const c of [9, 10, 13, 14]) row.getCell(c).numFmt = '0.00%';
-    row.getCell(11).numFmt = '0%';
-    row.getCell(6).numFmt = '#,##0.0';
-    for (const c of [5, 7]) row.getCell(c).numFmt = '#,##0';
+    for (const c of [11, 12, 15, 16]) row.getCell(c).numFmt = '0.00%';
+    row.getCell(13).numFmt = '0%';
+    row.getCell(7).numFmt = '0.0%';
+    row.getCell(8).numFmt = '#,##0.0';
+    for (const c of [5, 6, 9]) row.getCell(c).numFmt = '#,##0';
   }
   as.addRow([]);
   for (const [label, s] of [['변경인가 기준', a.summary.change], ['최초 인가 기준', a.summary.first]] as const) {
