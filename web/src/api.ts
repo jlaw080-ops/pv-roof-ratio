@@ -155,6 +155,22 @@ export function saveBatchItem(id: string, index: number, item: BatchItem): Promi
   });
 }
 
+/** api/src/batches/batches.analysis.ts를 옮긴 것. */
+export interface BasisView { date: string | null; requiredRate: number | null; requiredLabel: string; pvRatio: number | null; share: number | null; assumed: boolean }
+export interface AnalysisRow {
+  index: number; name: string; address: string; region: string | null; households: number | null;
+  analysisId: string | null; reviewed: boolean; arrayAreaM2: number | null; capacityKw: number | null;
+  floorAreaM2: number | null; floorSource: 'list' | 'registry' | null; first: BasisView; change: BasisView; notes: string[];
+}
+export interface BasisSummary { compared: number; over: number; medianPvRatio: number | null; medianRequiredRate: number | null; medianShare: number | null }
+export interface BatchAnalysis {
+  id: string; name: string; total: number; measured: number; rows: AnalysisRow[];
+  summary: { first: BasisSummary; change: BasisSummary }; notes: string[];
+}
+export function getBatchAnalysis(id: string): Promise<BatchAnalysis> {
+  return request(`/api/batches/${encodeURIComponent(id)}/analysis`);
+}
+
 export function batchXlsxUrl(id: string): string {
   return apiUrl(`/api/batches/${encodeURIComponent(id)}/export.xlsx`);
 }

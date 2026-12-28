@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeFlags, itemsFromCsv, pickDenominator, refreshFromView, parseCsv, runOne, type BatchItem, type RunDeps } from './batch';
+import { computeFlags, dateOf, itemsFromCsv, mergePermitCsv, pickDenominator, refreshFromView, parseCsv, runOne, type BatchItem, type RunDeps } from './batch';
 import type { AnalysisView, Building } from './types';
 
 const CSV = `\uFEFF시도,시군구,단지명,구역·조합,유형,준공일,세대수,동수,주소,위도,경도,좌표 정밀도,건축면적(㎡),준공일 기준
@@ -106,5 +106,44 @@ describe('refreshFromView', () => {
     const it0 = { listedAreaM2: 10000, reviewed: false } as BatchItem;
     const v = { totals: { denominatorM2: 8000, moduleAreaM2: 0, arrayAreaM2: 1500, manualAreaM2: 0, erasedAreaM2: 0, ratioModule: 0.1, ratioArray: 0.19 }, results: [] };
     expect(refreshFromView(it0, v)).toMatchObject({ arrayAreaM2: 1500, refDenomM2: 10000, refSource: 'list', ratioRef: 0.15 });
+  });
+});
+
+describe('인가일·연면적 열', () => {
+  const HEAD = '단지명,주소,최초 사업시행인가일,착공 전 마지막 변경인가 신청일,"연면적(㎡, 주차장 제외)"';
+  it('날짜 글자를 YYYY-MM-DD로 바꾼다', () => {
+    expect(dateOf('2021.8.10')).toBe('2021-08-10');
+    expect(dateOf('2021-08-10 00:00:00')).toBe('2021-08-10');
+    expect(dateOf('2021-13-10')).toBeNull();
+    expect(dateOf('미확인')).toBeNull();
+  });
+  it('목록 CSV에서 인가일과 연면적을 읽고, 변경 없음이면 최초 인가일을 쓴다', () => {
+    const { items } = itemsFromCsv(`${HEAD}\n가,서울 송파구 1,2016-04-28,2021-08-10,"692,316.6"\n나,서울 관악구 2,2017-10-26,변경 없음,\n다,서울 강남구 3,,,`);
+    expect(items[0]).toMatchObject({ firstPermitDate: '2016-04-28', changePermitDate: '2021-08-10', floorAreaM2: 692316.6, floorSource: 'list' });
+    expect(items[1]).toMatchObject({ firstPermitDate: '2017-10-26', changePermitDate: '2017-10-26' });
+    expect(items[1].floorAreaM2).toBeUndefined();
+    expect(items[2].firstPermitDate).toBeUndefined();
+  });
+  it('이미 만든 목록에 이름이나 주소로 찾아 덧붙인다', () => {
+    const base: BatchItem[] = [
+      { ...item, name: '반포 르엘 아파트', address: '서울 서초구 1', status: 'done', arrayAreaM2: 100 },
+      { ...item, name: '흑석자이', address: '서울 동작구 2' },
+    ];
+    const r = mergePermitCsv(base, `${HEAD}\n반포르엘,,2005-12-19,2018-01-19,\n다른 이름,서울 동작구 2,2015-06-12,2019-04-29,193738.66\n없는 단지,어딘가,2015-01-01,,\n빈 줄 단지,서울 서초구 1,,,`);
+    expect(r.changed).toEqual([0, 1]);
+    expect(r.unmatched).toEqual(['없는 단지']);
+    expect(r.items[0]).toMatchObject({ firstPermitDate: '2005-12-19', changePermitDate: '2018-01-19', status: 'done', arrayAreaM2: 100 });
+    expect(r.items[1]).toMatchObject({ floorAreaM2: 193738.66, floorSource: 'list' });
+    expect(base[0].firstPermitDate).toBeUndefined();
+  });
+  it('일괄 분석 때 대장 연면적을 채우되 목록값은 그대로 둔다', async () => {
+    const deps: RunDeps = {
+      geocode: async () => ({ lon: 127.1, lat: 37.5 }),
+      getBuildings: async () => ({ buildings: [{ id: 'b0' } as Building], defaultSelectedIds: ['b0'] }),
+      createAnalysis: async () => view() as unknown as AnalysisView,
+      registry: async () => ({ archAreaM2: 20000, mainCount: 10, floor: { totalM2: 300000, parkingM2: 100000, farM2: 0 } }),
+    };
+    expect(await runOne(item, deps)).toMatchObject({ floorAreaM2: 200000, floorSource: 'registry' });
+    expect(await runOne({ ...item, floorAreaM2: 5, floorSource: 'list' }, deps)).toMatchObject({ floorAreaM2: 5, floorSource: 'list' });
   });
 });

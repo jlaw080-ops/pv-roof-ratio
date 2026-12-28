@@ -13,6 +13,13 @@ export interface BatchItem {
   listedAreaM2: number | null;
   completionDate: string | null;
   households: number | null;
+  /** 최초 사업시행인가(신청)일, YYYY-MM-DD. 결과 분석에서 당시 계수와 의무비율을 고를 때 쓴다. */
+  firstPermitDate?: string | null;
+  /** 착공 전 마지막 변경인가(신청)일. 변경이 없었으면 최초 인가일과 같은 날을 넣는다. */
+  changePermitDate?: string | null;
+  /** 연면적(㎡, 주차장 제외). 목록값이 있으면 그 값, 없으면 건축물대장. */
+  floorAreaM2?: number | null;
+  floorSource?: 'list' | 'registry';
   status: BatchStatus;
   analysisId?: string;
   ratioArray?: number | null;

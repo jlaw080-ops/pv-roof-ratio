@@ -71,3 +71,10 @@
 - 점유율 95%는 출처가 없는 가정이다.
 - 연면적: 대장 `totArea` − (`indrMechArea` + `indrAutoArea`). `vlRatEstmTotArea`(용적률 산정용)는 화면에서 고를 수 있게만 한다.
 - 가정값은 `state.energy`에 저장하고 `PUT /api/analyses/:id/energy`로만 바꾼다. 판정(면적)은 다시 하지 않으므로 옛 기록의 면적이 바뀌지 않는다. DB 표는 그대로다.
+
+## 일괄 분석의 결과 분석
+
+- `GET /api/batches/:id/analysis`: 단지마다 최초 인가일과 착공 전 변경인가일의 의무비율, 그 날의 계수로 계산한 태양광 비율, 의무비율 가운데 태양광이 채운 몫을 돌려준다. 계산은 `api/src/batches/batches.analysis.ts`, 의무비율 표는 `api/src/energy/energy.ts`의 `requiredRateAt`.
+- 단지 항목에 `firstPermitDate`, `changePermitDate`, `floorAreaM2`, `floorSource`가 추가됐다. 목록 CSV의 `최초 사업시행인가일`, `착공 전 마지막 변경인가 신청일`(`변경 없음`이면 최초 인가일), `연면적(㎡)` 열에서 읽고, 연면적이 비면 일괄 분석 때 건축물대장 값(연면적 − 옥내 주차장)으로 채운다.
+- 이미 만든 목록은 결과 분석 탭에서 CSV를 올려 인가일·연면적을 덧붙일 수 있다(단지명 또는 주소로 찾음).
+- 서울 의무비율: 2013-04-01부터 1%(연면적 3천㎡ 이상), 2016-03-01부터 연도별 표. 2013년 4월 전과 서울 밖은 비교하지 않는다. 태양광만 센 비율이라 의무 충족 여부는 판정하지 않는다.

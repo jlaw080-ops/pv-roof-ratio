@@ -108,6 +108,32 @@ export const SEOUL_APARTMENT_RATES: Array<{ label: string; rates: Record<number,
 /** 2016~2022년 서울시 민간 주거 의무비율. 가장 큰 규모 단지의 값이고, 작은 단지는 0.5~1.0%p 낮다. */
 export const SEOUL_PAST_RATES: Record<number, number> = { 2016: 0.03, 2017: 0.04, 2018: 0.05, 2019: 0.06, 2020: 0.07, 2021: 0.08, 2022: 0.09 };
 
+/** 서울시 녹색건축물 설계기준 2013년판 시행일. 이날부터 2016년판 전까지 민간 주거 신재생 비율은 1%(연면적 3천㎡ 이상). */
+export const SEOUL_ONE_PCT_FROM = '2013-04-01';
+/** 2016년판 시행일. 이날부터 연도별 표를 쓴다. */
+export const SEOUL_YEARLY_FROM = '2016-03-01';
+
+/** rate가 null이면 그 날짜의 의무비율을 확인하지 못했거나 의무가 없다는 뜻이다. */
+export interface RequiredRate { rate: number | null; label: string }
+
+/**
+ * 기준일(인가 신청일 등)에 서울시 민간 공동주택이 채워야 했던 신재생 설치비율.
+ * 2016~2022년은 가장 큰 규모 단지의 값이고, 2023년부터는 세대수 등급의 값이다(세대수를 모르면 가장 큰 등급).
+ */
+export function requiredRateAt(date: string | null, regionKey: string | null, households: number | null): RequiredRate {
+  if (date === null) return { rate: null, label: '날짜 없음' };
+  if (regionKey !== '서울') return { rate: null, label: regionKey === null ? '지역 미확인' : '서울 밖(의무비율 미확인 또는 자율)' };
+  if (date < SEOUL_ONE_PCT_FROM) return { rate: null, label: '비율 미확인(2013년 4월 전)' };
+  if (date < SEOUL_YEARLY_FROM) return { rate: 0.01, label: '1% (연면적 3천㎡ 이상)' };
+  const year = Number(date.slice(0, 4));
+  const past = SEOUL_PAST_RATES[year];
+  if (past !== undefined) return { rate: past, label: `${Math.round(past * 1000) / 10}%` };
+  const group = households === null || households >= 1000 ? 0 : households >= 300 ? 1 : 2;
+  const now = SEOUL_APARTMENT_RATES[group].rates[year];
+  if (now === undefined) return { rate: null, label: '비율 미확인' };
+  return { rate: now, label: `${Math.round(now * 1000) / 10}% (${SEOUL_APARTMENT_RATES[group].label}${households === null ? ', 세대수 모름' : ''})` };
+}
+
 export const ENERGY_NOTES = [
   '참고 계산입니다. 공공기관 설치의무화 제도는 공공기관 등이 신축·증축·개축하는 연면적 1,000㎡ 이상 건축물이 대상이고 주거용은 제외됩니다. 민간 아파트 단지의 의무 충족 여부를 판정하지 않습니다.',
   '태양광만 센 비율입니다. 지열·연료전지 등 다른 설비의 생산량은 들어 있지 않습니다.',
@@ -256,7 +282,7 @@ function periodNotes(inputs: EnergyInputs): string[] {
 }
 
 /** 실제로 있는 날짜인지 본다. */
-function validDate(v: unknown): v is string {
+export function validDate(v: unknown): v is string {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v < '2000-01-01' || v > '2100-12-31') return false;
   const d = new Date(`${v}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;

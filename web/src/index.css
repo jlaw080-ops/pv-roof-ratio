@@ -152,3 +152,37 @@ button.link:disabled { color: #999; cursor: default; }
 .energy__num { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .energy__num input { width: 120px; text-align: right; }
 .energy__num input[aria-invalid='true'] { border-color: #c0392b; }
+
+/* 일괄 분석: 결과 분석 탭 */
+.tabs { border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.ba { display: flex; flex-direction: column; gap: 12px; }
+.ba h3 { margin: 8px 0 0; font-size: 15px; }
+.ba-lead { font-size: 16px; line-height: 1.6; margin: 0; }
+.ba-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ba-card { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; background: #fff; }
+.ba-card__label { font-size: 12px; color: var(--muted); }
+.ba-card__value { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ba-chart { position: relative; max-width: 900px; }
+.ba-chart svg { display: block; width: 100%; height: auto; }
+.ba-chart__grid { stroke: #eceef1; }
+.ba-chart__tick { font-size: 11px; fill: var(--muted); }
+.ba-chart__gap { stroke: #b6bcc6; }
+.ba-chart__req { stroke: #1f2430; stroke-width: 2; }
+.ba-dot { stroke-width: 2; cursor: pointer; }
+.ba-dot--under { fill: var(--accent); stroke: var(--accent); }
+.ba-dot--ok { fill: #1a9c5b; stroke: #1a9c5b; }
+.ba-dot--na { fill: #b6bcc6; stroke: #b6bcc6; }
+.ba-dot--hollow { fill: #fff; }
+.ba-tip { position: absolute; transform: translate(-50%, calc(-100% - 10px)); background: #fff; border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); padding: 6px 8px; font-size: 12px; line-height: 1.5; pointer-events: none; white-space: nowrap; z-index: 2; }
+.ba-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; color: var(--muted); }
+.ba-legend li { display: flex; align-items: center; gap: 5px; }
+.ba-sw { width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; display: inline-block; }
+.ba-sw--req { width: 14px; height: 3px; border-radius: 0; background: #1f2430; }
+.ba-sw--under { background: var(--accent); }
+.ba-sw--ok { background: #1a9c5b; }
+.ba-sw--na { background: #b6bcc6; }
+.ba-sw--hollow { border: 2px solid var(--muted); }
+.results-table td.ba-notes { white-space: normal; text-align: left; min-width: 160px; color: var(--muted); }
+.ba-details { font-size: 13px; line-height: 1.7; }
+.ba-details summary { cursor: pointer; font-weight: 600; }
+.button-link.is-disabled { opacity: 0.5; pointer-events: none; }

@@ -11,6 +11,13 @@ export interface BatchItem {
   listedAreaM2: number | null;
   completionDate: string | null;
   households: number | null;
+  /** 최초 사업시행인가(신청)일, YYYY-MM-DD. */
+  firstPermitDate?: string | null;
+  /** 착공 전 마지막 변경인가(신청)일. 변경이 없었으면 최초 인가일과 같은 날. */
+  changePermitDate?: string | null;
+  /** 연면적(㎡, 주차장 제외). */
+  floorAreaM2?: number | null;
+  floorSource?: 'list' | 'registry';
   status: BatchStatus;
   analysisId?: string;
   ratioArray?: number | null;
@@ -81,6 +88,60 @@ const num = (v: string | undefined): number | null => {
 
 export const CSV_NEEDS = ['주소'];
 
+/** 2021-08-10, 2021.8.10, 2021/08/10 00:00 같은 글자를 YYYY-MM-DD로 바꾼다. 날짜가 아니면 null. */
+export function dateOf(v: string | undefined): string | null {
+  const m = /^(\d{4})[-./]\s?(\d{1,2})[-./]\s?(\d{1,2})/.exec((v ?? '').trim());
+  if (!m) return null;
+  const s = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s && s >= '2000-01-01' ? s : null;
+}
+
+const FIRST_HEADS = ['최초 사업시행인가일', '최초 인가일', '첫 인가일', '첫 인가 신청일', '최초 인가 신청일'];
+const CHANGE_HEADS = ['착공 전 마지막 변경인가 신청일', '착공 전 변경인가일', '변경인가일', '착공 전 마지막 변경인가일'];
+const FLOOR_HEADS = ['연면적(㎡, 주차장 제외)', '연면적(㎡)', '연면적'];
+
+/** 인가일과 연면적 열을 읽는다. 변경인가 칸이 '변경 없음'이면 최초 인가일을 넣는다. 빈 값은 담지 않는다. */
+function permitFields(head: string[], r: string[]): Pick<BatchItem, 'firstPermitDate' | 'changePermitDate' | 'floorAreaM2' | 'floorSource'> {
+  const at = (names: string[]) => { const i = head.findIndex((h) => names.includes(h)); return i >= 0 ? (r[i] ?? '').trim() : ''; };
+  const out: Pick<BatchItem, 'firstPermitDate' | 'changePermitDate' | 'floorAreaM2' | 'floorSource'> = {};
+  const first = dateOf(at(FIRST_HEADS));
+  const changeText = at(CHANGE_HEADS);
+  const change = /변경\s*없음/.test(changeText) ? first : dateOf(changeText);
+  const floor = num(at(FLOOR_HEADS));
+  if (first) out.firstPermitDate = first;
+  if (change) out.changePermitDate = change;
+  if (floor !== null && floor > 0) { out.floorAreaM2 = floor; out.floorSource = 'list'; }
+  return out;
+}
+
+const keyOf = (s: string) => s.replace(/\s+/g, '').replace(/아파트$/, '');
+
+/**
+ * 이미 만든 목록에 인가일·연면적 CSV를 덧붙인다. 단지명(띄어쓰기 무시)이나 주소가 같은 줄을 찾는다.
+ * CSV에 값이 있는 칸만 바꾸고, 바뀐 단지의 번호를 돌려준다.
+ */
+export function mergePermitCsv(items: BatchItem[], text: string): { items: BatchItem[]; changed: number[]; unmatched: string[] } {
+  const rows = parseCsv(text);
+  const out = items.slice();
+  const changed: number[] = [];
+  const unmatched: string[] = [];
+  if (rows.length < 2) return { items: out, changed, unmatched };
+  const head = rows[0].map((h) => h.trim());
+  const iName = head.indexOf('단지명'), iAddr = head.indexOf('주소');
+  for (const r of rows.slice(1)) {
+    const name = iName >= 0 ? (r[iName] ?? '').trim() : '';
+    const addr = iAddr >= 0 ? (r[iAddr] ?? '').trim() : '';
+    const fields = permitFields(head, r);
+    if (Object.keys(fields).length === 0) continue;
+    const i = out.findIndex((x) => (name !== '' && keyOf(x.name) === keyOf(name)) || (addr !== '' && keyOf(x.address) === keyOf(addr)));
+    if (i < 0) { unmatched.push(name || addr); continue; }
+    const next = { ...out[i], ...fields };
+    if (JSON.stringify(next) !== JSON.stringify(out[i])) { out[i] = next; if (!changed.includes(i)) changed.push(i); }
+  }
+  return { items: out, changed, unmatched };
+}
+
 /**
  * 정비사업 목록 CSV를 단지 목록으로 바꾼다. 머리줄의 이름으로 열을 찾는다.
  * 단지명이 비면 구역·조합 이름을 쓰고, 주소가 빈 줄은 뺀다.
@@ -111,6 +172,7 @@ export function itemsFromCsv(text: string): { items: BatchItem[]; skipped: numbe
       listedAreaM2: num(at(iArea)),
       completionDate: at(iDate) || null,
       households: num(at(iHh)),
+      ...permitFields(head, r),
       status: 'pending',
     });
   }
@@ -157,7 +219,14 @@ export interface RunDeps {
   getBuildings: (lon: number, lat: number) => Promise<{ buildings: Building[]; defaultSelectedIds: string[] }>;
   createAnalysis: (address: string, buildings: Building[]) => Promise<AnalysisView>;
   /** 건축물대장(선택). 실패해도 분석은 계속한다. */
-  registry?: (address: string, lon: number | null, lat: number | null) => Promise<{ archAreaM2: number; mainCount: number }>;
+  registry?: (address: string, lon: number | null, lat: number | null) => Promise<{ archAreaM2: number; mainCount: number; floor?: { totalM2: number; parkingM2: number; farM2: number } | null }>;
+}
+
+/** 대장 연면적에서 옥내 주차장을 뺀 값. 쓸 수 없으면 null. */
+export function floorOf(f: { totalM2: number; parkingM2: number } | null | undefined): number | null {
+  if (!f || f.totalM2 <= 0) return null;
+  const net = f.totalM2 - f.parkingM2;
+  return Math.round((net > 0 ? net : f.totalM2) * 100) / 100;
 }
 
 const NO_BUILDINGS = '이 위치에서 분석할 건물을 찾지 못했습니다.';
@@ -167,6 +236,8 @@ const UNKNOWN = '알 수 없는 오류';
 export async function runOne(item: BatchItem, deps: RunDeps): Promise<BatchItem> {
   const base: BatchItem = { ...item };
   for (const k of ['analysisId', 'ratioArray', 'ratioModule', 'denominatorM2', 'arrayAreaM2', 'regAreaM2', 'regMainCount', 'regError', 'refDenomM2', 'refSource', 'ratioRef', 'buildingCount', 'flags', 'error'] as const) delete base[k];
+  // 대장에서 받은 연면적은 다시 받는다. 목록에서 온 값은 둔다.
+  if (base.floorSource === 'registry') { delete base.floorAreaM2; delete base.floorSource; }
   try {
     let lon = item.lon, lat = item.lat;
     if (!item.coordPrecise) {
@@ -182,6 +253,8 @@ export async function runOne(item: BatchItem, deps: RunDeps): Promise<BatchItem>
         const r = await deps.registry(item.address, lon, lat);
         base.regAreaM2 = r.archAreaM2 > 0 ? r.archAreaM2 : null;
         base.regMainCount = r.mainCount;
+        const floor = floorOf(r.floor);
+        if (!base.floorAreaM2 && floor !== null) { base.floorAreaM2 = floor; base.floorSource = 'registry'; }
       } catch (e) {
         base.regError = e instanceof Error && e.message ? e.message.slice(0, 200) : UNKNOWN;
       }

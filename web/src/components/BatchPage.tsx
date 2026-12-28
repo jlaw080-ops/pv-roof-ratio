@@ -3,6 +3,7 @@ import { ApiError, batchXlsxUrl, createAnalysis, geocode, getAnalysis, getBatch,
 import { FLAG_LABELS, refreshFromView, runOne, type Batch, type BatchItem } from '../batch';
 import { m2, pct } from '../format';
 import { analysisHash } from '../route';
+import BatchAnalysisView from './BatchAnalysisView';
 
 const UNKNOWN_ERROR = '알 수 없는 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : UNKNOWN_ERROR);
@@ -19,6 +20,7 @@ export default function BatchPage({ id }: { id: string }) {
   const [active, setActive] = useState<number[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
+  const [tab, setTab] = useState<'list' | 'analysis'>('list');
   const batchRef = useRef<Batch | null>(null);
   const stopRef = useRef(false);
   const alive = useRef(true);
@@ -112,6 +114,13 @@ export default function BatchPage({ id }: { id: string }) {
       <div className="history batch">
         <p><a href="#/batches">← 일괄 분석 목록</a></p>
         <h2>{batch.name}</h2>
+        <div className="toolbar tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'list'} className={tab === 'list' ? 'secondary active' : 'secondary'} onClick={() => setTab('list')}>단지 목록</button>
+          <button type="button" role="tab" aria-selected={tab === 'analysis'} className={tab === 'analysis' ? 'secondary active' : 'secondary'} onClick={() => setTab('analysis')}>결과 분석</button>
+        </div>
+        {saveError && tab === 'analysis' && <p className="error">{saveError}</p>}
+        {tab === 'analysis' && <BatchAnalysisView id={id} items={items} busy={running} save={save} />}
+        {tab === 'list' && <>
         <div className="toolbar">
           {!running && pending > 0 && (
             <button type="button" className="primary" onClick={() => void start()}>
@@ -183,6 +192,7 @@ export default function BatchPage({ id }: { id: string }) {
             </tbody>
           </table>
         </div>
+        </>}
       </div>
     </div>
   );
