@@ -99,10 +99,19 @@ export default function EnergySection({ analysisId, energy, registry, onEnergy }
                 <option value="">고르세요</option>
                 {basis.regions.map((r) => <option key={r.key} value={r.key}>{r.key} {r.factor.toFixed(2)}</option>)}
               </select>
-              <label htmlFor="e-y">비교할 연도(인허가 신청)</label>
-              <select id="e-y" value={inputs.year} onChange={(e) => change({ year: Number(e.target.value) })}>
-                {years(inputs.year).map((y) => <option key={y} value={y}>{y}년</option>)}
-              </select>
+              <label htmlFor="e-d">기준일(사업시행인가 신청일)</label>
+              <span className="energy__num">
+                <DateInput id="e-d" value={inputs.baseDate ?? null} onChange={(d) => change(d === null ? { baseDate: null, year: new Date().getFullYear() } : { baseDate: d, year: Number(d.slice(0, 4)) })} />
+                <span className="muted">{inputs.baseDate ? '그때의 계수 적용' : '비우면 현행 계수'}</span>
+              </span>
+              {!inputs.baseDate && (
+                <>
+                  <label htmlFor="e-y">비교할 연도(인허가 신청)</label>
+                  <select id="e-y" value={inputs.year} onChange={(e) => change({ year: Number(e.target.value) })}>
+                    {years(inputs.year).map((y) => <option key={y} value={y}>{y}년</option>)}
+                  </select>
+                </>
+              )}
             </>
           )}
         </div>
@@ -126,8 +135,8 @@ export default function EnergySection({ analysisId, energy, registry, onEnergy }
         <summary>계산식과 출처</summary>
         <p className="small-notice">
           용량 {kw(a.capacityKw)} = {m2(a.areaM2)} × 점유율 {energy.inputs.fillPct}% × {energy.wattPerM2.toFixed(1)} W/㎡{energy.inputs.tiltDeg > 0 ? ` ÷ cos ${energy.inputs.tiltDeg}°` : ''}. 하한 {kw(mo.capacityKw)}은 모듈 픽셀 면적에 점유율 없이 곱한 값입니다.
-          {basis && <><br />생산량 = 용량 × {basis.pvYield.toLocaleString('en-US')} kWh/kW·yr × 보정계수 {basis.pvFactor}(태양광 고정식)</>}
-          <br />예상 에너지사용량 = 연면적 × 단위 에너지사용량 × 지역계수
+          {basis && <><br />생산량 = 용량 × {basis.pvYield.toLocaleString('en-US')} kWh/kW·yr × 보정계수 {energy.pvFactor ?? '자료 없음'}(태양광 고정식)</>}
+          <br />예상 에너지사용량 = 연면적 × 단위 에너지사용량 {energy.unitUseKwh ?? ''}{energy.useFactor !== 1 ? ` × 용도별 보정계수 ${energy.useFactor}` : ''} × 지역계수
         </p>
         {basis && (
           <ul className="report__list small-notice">
@@ -149,7 +158,7 @@ export function EnergyTable({ energy }: { energy: EnergyView }) {
       <thead><tr><th>항목</th><th>어레이 외곽 기준</th><th>모듈 픽셀 기준(하한)</th></tr></thead>
       <tbody>
         <tr><td>추정 설치 용량</td><td><strong>{kw(a.capacityKw)}</strong></td><td>{kw(b.capacityKw)}</td></tr>
-        <tr><td>신재생에너지 생산량(보정 후)</td><td>{kwh(a.productionKwh)}</td><td>{kwh(b.productionKwh)}</td></tr>
+        <tr><td>신재생에너지 생산량(보정 후)</td><td>{prod(a.productionKwh)}</td><td>{prod(b.productionKwh)}</td></tr>
         <tr><td>예상 에너지사용량</td><td colSpan={2}>{energy.demandKwh === null ? '—' : kwh(energy.demandKwh)}</td></tr>
         <tr><td>신재생에너지 설치비율(태양광만)</td><td><strong>{pct2(a.ratio)}</strong></td><td>{pct2(b.ratio)}</td></tr>
         {energy.compare.map((c) => (
@@ -160,9 +169,30 @@ export function EnergyTable({ energy }: { energy: EnergyView }) {
   );
 }
 
+const prod = (v: number | null) => (v === null ? '계산 불가' : kwh(v));
+
 function years(selected: number): number[] {
   const list = Array.from({ length: 11 }, (_, i) => 2020 + i);
   return list.includes(selected) ? list : [...list, selected];
+}
+
+/** 날짜 칸. 연도를 치는 중의 값(0201년 등)은 알리지 않는다. */
+function DateInput({ id, value, onChange }: { id: string; value: string | null; onChange: (d: string | null) => void }) {
+  const [text, setText] = useState(value ?? '');
+  return (
+    <input
+      id={id}
+      type="date"
+      min="2000-01-01"
+      max="2100-12-31"
+      value={text}
+      onChange={(e) => {
+        const v = e.target.value;
+        setText(v);
+        if (v === '') { if (!e.target.validity.badInput) onChange(null); } else if (v >= '2000-01-01' && v <= '2100-12-31') onChange(v);
+      }}
+    />
+  );
 }
 
 /** 숫자 칸. 범위 안의 숫자일 때만 알리고, 고치는 중의 빈 칸·범위 밖 값은 화면에만 둔다. */

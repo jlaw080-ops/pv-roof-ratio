@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { CUSTOM_USE, PV_FACTOR, PV_YIELD, SOURCES, USES } from '../energy/energy.js';
+import { CUSTOM_USE, PV_YIELD, SOURCES, USES } from '../energy/energy.js';
 import type { AnalysisView } from '../types.js';
 
 export const BUILDING_COLUMNS = ['동', '포함', '건축면적(㎡)', '분모 기준', '옥상 영상면적(㎡)', '모듈 픽셀 면적(㎡)', '모듈 픽셀 비율', '어레이 외곽 면적(㎡)', '그중 직접 그린 면적(㎡)', '지워서 뺀 면적(㎡)', '어레이 외곽 비율', '그림자 비율', '신뢰도'] as const;
@@ -38,14 +38,15 @@ function addEnergySheet(wb: ExcelJS.Workbook, v: AnalysisView): void {
   const cap = (c: string) => `${c}2*${c}3/COS(RADIANS(${c}6))*${c}4/${c}5/1000`;
   both('추정 설치 용량(kW)', f(cap('B'), e.array.capacityKw), f(cap('C'), e.module.capacityKw), '면적 × 점유율 ÷ cos(경사각) × 모듈 출력 ÷ 모듈 면적', N1); // 7
   both('단위 에너지생산량(kWh/kW·yr)', PV_YIELD, PV_YIELD, '태양광 고정식', N0); // 8
-  both('원별 보정계수', PV_FACTOR, PV_FACTOR, '태양광 고정식', '0.00'); // 9
-  both('신재생에너지 생산량(kWh/yr)', f('B7*B8*B9', e.array.productionKwh), f('C7*C8*C9', e.module.productionKwh), '용량 × 단위 에너지생산량 × 원별 보정계수', N0); // 10
+  both('원별 보정계수', e.pvFactor ?? '자료 없음', e.pvFactor ?? '자료 없음', `태양광 고정식, ${i.baseDate ? `기준일 ${i.baseDate}` : '현행'}`, '0.00'); // 9
+  both('신재생에너지 생산량(kWh/yr)', f('IF(ISNUMBER(B9),B7*B8*B9,"계산 불가")', e.array.productionKwh), f('IF(ISNUMBER(C9),C7*C8*C9,"계산 불가")', e.module.productionKwh), '용량 × 단위 에너지생산량 × 원별 보정계수', N0); // 10
   both('연면적(㎡, 주차장 제외)', i.floorAreaM2, f('B11', i.floorAreaM2), i.floorAreaM2 === null ? '입력하지 않음 — 설치비율을 계산할 수 없음' : i.floorSource === 'registry' ? '건축물대장' : '직접 입력', N1); // 11
   both('단위 에너지사용량(kWh/㎡·yr)', e.unitUseKwh, f('B12', e.unitUseKwh), use, '#,##0.00'); // 12
-  both('지역계수', e.regionFactor, f('B13', e.regionFactor), i.regionKey ?? '지역을 고르지 않음', '0.00'); // 13
-  both('예상 에너지사용량(kWh/yr)', f('B11*B12*B13', e.demandKwh), f('C11*C12*C13', e.demandKwh), '연면적 × 단위 에너지사용량 × 지역계수', N0); // 14
-  both('신재생에너지 설치비율(태양광만)', f('IF(B14>0,B10/B14,"계산 불가")', e.array.ratio), f('IF(C14>0,C10/C14,"계산 불가")', e.module.ratio), '신재생에너지 생산량 ÷ 예상 에너지사용량. 건축면적 대비 비율과 다른 값', '0.00%'); // 15
-  for (const c of e.compare) both(`(비교) ${c.label}`, c.rate ?? '표에 없음', c.rate ?? '표에 없음', c.note, '0.0%'); // 16부터
+  both('용도별 보정계수', e.useFactor, f('B13', e.useFactor), '2017년 3월까지 쓰던 계수. 그 뒤로는 1', '0.00'); // 13
+  both('지역계수', e.regionFactor, f('B14', e.regionFactor), i.regionKey ?? '지역을 고르지 않음', '0.00'); // 14
+  both('예상 에너지사용량(kWh/yr)', f('B11*B12*B13*B14', e.demandKwh), f('C11*C12*C13*C14', e.demandKwh), '연면적 × 단위 에너지사용량 × 용도별 보정계수 × 지역계수', N0); // 15
+  both('신재생에너지 설치비율(태양광만)', f('IF(AND(ISNUMBER(B10),B15>0),B10/B15,"계산 불가")', e.array.ratio), f('IF(AND(ISNUMBER(C10),C15>0),C10/C15,"계산 불가")', e.module.ratio), '신재생에너지 생산량 ÷ 예상 에너지사용량. 건축면적 대비 비율과 다른 값', '0.00%'); // 16
+  for (const c of e.compare) both(`(비교) ${c.label}`, c.rate ?? '표에 없음', c.rate ?? '표에 없음', c.note, '0.0%'); // 17부터
   ws.addRow([]);
   for (const n of e.notes) ws.addRow([n]);
   for (const s of Object.values(SOURCES)) ws.addRow([`출처(${s.covers}): ${s.label} ${s.url}`]);

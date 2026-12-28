@@ -18,6 +18,21 @@ export const SOURCES = {
     url: 'https://www.law.go.kr/자치법규/서울특별시녹색건축물설계기준',
     covers: '공동주택의 단위 에너지사용량과 서울시 민간 공동주택 의무비율',
   },
+  past: {
+    label: '사용자가 정리한 기간별 원별 보정계수 표(2026. 12. 24. 확인). 2017년 이후 값은 공단 안내·보도와, 4.14는 사용자가 준 논문 표와 대조함',
+    url: 'https://todayenergy.kr/news/articleView.html?idxno=120877',
+    covers: '과거 태양광 보정계수(2013. 7. ~ 2022. 8.)',
+  },
+  pastRule: {
+    label: '신·재생에너지 설비의 지원 등에 관한 규정 [별표 2] 연혁(제2013-11호 ~ 제2016-127호)',
+    url: 'https://www.law.go.kr/행정규칙/재생에너지설비의지원등에관한규정',
+    covers: '2017년 3월까지 쓰던 용도별 보정계수',
+  },
+  pastSeoul: {
+    label: '서울시 녹색건축물 설계기준 2017. 9. 28. 개정판(공동주택 230 kWh/㎡·yr 도입)',
+    url: 'http://www.chungyeon.co.kr/wp-content/uploads/2018/01/19_R5_170928_%EC%84%9C%EC%9A%B8%EC%8B%9C-%EB%85%B9%EC%83%89%EA%B1%B4%EC%B6%95%EC%84%A4%EA%B3%84%EA%B8%B0%EC%A4%80%EC%8B%9C%ED%96%89-2017.09.28.pdf',
+    covers: '과거 공동주택 단위 에너지사용량과 2016~2022년 의무비율',
+  },
   module: {
     label: '한화큐셀 Q.TRON XL-G2R.9/BFG 640W 데이터시트(2025-02)',
     url: 'https://qcells.com/kr/static/files/solar-panel/Qcells_Data_sheet_Q.TRON_XL_G2R.9_BFG_series_30T_635-640_2025-02_Rev05_KR.pdf',
@@ -28,29 +43,38 @@ export const SOURCES = {
 /** 태양광 고정식: 단위 에너지생산량(kWh/kW·yr)과 원별 보정계수. */
 export const PV_YIELD = 1358;
 export const PV_FACTOR = 0.95;
+/** 태양광 고정식 보정계수의 변천. from일부터 적용. 단위 에너지생산량 1,358은 전 기간 같다. */
+export const PV_FACTORS = [
+  { from: '2013-07-01', factor: 4.14 }, { from: '2017-04-01', factor: 1.56 }, { from: '2022-08-17', factor: PV_FACTOR },
+];
+/** 이날부터 용도별 보정계수를 쓰지 않는다. */
+export const USE_FACTOR_END = '2017-04-01';
+/** 이날부터 서울시 기준이 공동주택에 230을 쓴다. 그 전(2016년판)은 숙박시설 값을 썼다. */
+export const APARTMENT_230_FROM = '2017-09-28';
 
-export interface UseOption { key: string; label: string; kwh: number }
+/** oldFactor는 2017년 3월까지 쓰던 용도별 보정계수. */
+export interface UseOption { key: string; label: string; kwh: number; oldFactor?: number }
 /** 용도별 단위 에너지사용량(kWh/㎡·yr). 첫 줄만 서울시 기준(제2조제1항 주3)이고, 나머지는 고시 별표 2 그대로다. */
 export const USES: UseOption[] = [
   { key: 'apartment', label: '공동주택(서울시 기준)', kwh: 230 },
-  { key: 'correction', label: '교정 및 군사시설', kwh: 392.07 },
-  { key: 'broadcast', label: '방송통신시설', kwh: 490.18 },
-  { key: 'office_public', label: '업무시설(공공용)', kwh: 371.66 },
-  { key: 'culture', label: '문화 및 집회시설', kwh: 412.03 },
-  { key: 'religion', label: '종교시설', kwh: 257.49 },
-  { key: 'medical', label: '의료시설', kwh: 643.52 },
-  { key: 'education', label: '교육연구시설', kwh: 231.33 },
-  { key: 'senior_child', label: '노유자시설', kwh: 175.58 },
-  { key: 'training', label: '수련시설', kwh: 231.33 },
-  { key: 'sports', label: '운동시설', kwh: 235.42 },
-  { key: 'cemetery', label: '묘지관련시설', kwh: 234.99 },
-  { key: 'tourism', label: '관광휴게시설', kwh: 437.08 },
-  { key: 'funeral', label: '장례식장', kwh: 234.99 },
-  { key: 'retail', label: '판매 및 영업시설', kwh: 408.45 },
-  { key: 'transport', label: '운수시설', kwh: 374.47 },
-  { key: 'office_commercial', label: '업무시설(상업용)', kwh: 374.47 },
-  { key: 'lodging', label: '숙박시설', kwh: 526.55 },
-  { key: 'amusement', label: '위락시설', kwh: 400.33 },
+  { key: 'correction', label: '교정 및 군사시설', kwh: 392.07, oldFactor: 1.64 },
+  { key: 'broadcast', label: '방송통신시설', kwh: 490.18, oldFactor: 1.31 },
+  { key: 'office_public', label: '업무시설(공공용)', kwh: 371.66, oldFactor: 1.73 },
+  { key: 'culture', label: '문화 및 집회시설', kwh: 412.03, oldFactor: 1.56 },
+  { key: 'religion', label: '종교시설', kwh: 257.49, oldFactor: 2.5 },
+  { key: 'medical', label: '의료시설', kwh: 643.52, oldFactor: 1 },
+  { key: 'education', label: '교육연구시설', kwh: 231.33, oldFactor: 2.78 },
+  { key: 'senior_child', label: '노유자시설', kwh: 175.58, oldFactor: 3.67 },
+  { key: 'training', label: '수련시설', kwh: 231.33, oldFactor: 2.78 },
+  { key: 'sports', label: '운동시설', kwh: 235.42, oldFactor: 2.73 },
+  { key: 'cemetery', label: '묘지관련시설', kwh: 234.99, oldFactor: 2.74 },
+  { key: 'tourism', label: '관광휴게시설', kwh: 437.08, oldFactor: 1.47 },
+  { key: 'funeral', label: '장례식장', kwh: 234.99, oldFactor: 2.74 },
+  { key: 'retail', label: '판매 및 영업시설', kwh: 408.45, oldFactor: 1.58 },
+  { key: 'transport', label: '운수시설', kwh: 374.47, oldFactor: 1.72 },
+  { key: 'office_commercial', label: '업무시설(상업용)', kwh: 374.47, oldFactor: 1.72 },
+  { key: 'lodging', label: '숙박시설', kwh: 526.55, oldFactor: 1.22 },
+  { key: 'amusement', label: '위락시설', kwh: 400.33, oldFactor: 1.61 },
 ];
 /** 단위 에너지사용량을 직접 넣을 때의 용도 키. */
 export const CUSTOM_USE = 'custom';
@@ -81,6 +105,9 @@ export const SEOUL_APARTMENT_RATES: Array<{ label: string; rates: Record<number,
   { label: '30~300세대 미만', rates: { 2023: 0.09, 2024: 0.095, 2025: 0.1, 2026: 0.105, 2027: 0.11 } },
 ];
 
+/** 2016~2022년 서울시 민간 주거 의무비율. 가장 큰 규모 단지의 값이고, 작은 단지는 0.5~1.0%p 낮다. */
+export const SEOUL_PAST_RATES: Record<number, number> = { 2016: 0.03, 2017: 0.04, 2018: 0.05, 2019: 0.06, 2020: 0.07, 2021: 0.08, 2022: 0.09 };
+
 export const ENERGY_NOTES = [
   '참고 계산입니다. 공공기관 설치의무화 제도는 공공기관 등이 신축·증축·개축하는 연면적 1,000㎡ 이상 건축물이 대상이고 주거용은 제외됩니다. 민간 아파트 단지의 의무 충족 여부를 판정하지 않습니다.',
   '태양광만 센 비율입니다. 지열·연료전지 등 다른 설비의 생산량은 들어 있지 않습니다.',
@@ -107,6 +134,8 @@ export interface EnergyInputs {
   floorAreaM2: number | null;
   floorSource: 'registry' | 'manual' | null;
   year: number;
+  /** 사업시행인가 신청일 등 계수를 고를 기준일(YYYY-MM-DD). null이면 현행 계수. 정하면 year도 이 날의 연도가 된다. */
+  baseDate: string | null;
 }
 
 export interface EnergyFigure {
@@ -114,8 +143,8 @@ export interface EnergyFigure {
   capacityKw: number;
   /** 단위 에너지생산량만 곱한 연간 발전량(보정 전, kWh/yr). */
   rawKwh: number;
-  /** 원별 보정계수까지 곱한 신재생에너지 생산량(kWh/yr). */
-  productionKwh: number;
+  /** 원별 보정계수까지 곱한 신재생에너지 생산량(kWh/yr). 기준일의 보정계수를 모르면 null. */
+  productionKwh: number | null;
   /** 설치비율. 연면적·지역 등이 없으면 null. */
   ratio: number | null;
 }
@@ -124,7 +153,11 @@ export interface CompareRate { label: string; rate: number | null; note: string 
 export interface EnergyView {
   inputs: EnergyInputs;
   wattPerM2: number;
+  /** 기준일에 맞는 태양광 보정계수. 자료가 없는 기간이면 null. */
+  pvFactor: number | null;
   unitUseKwh: number | null;
+  /** 용도별 보정계수. 2017년 4월부터는 1. */
+  useFactor: number;
   regionFactor: number | null;
   /** 예상 에너지사용량(kWh/yr). */
   demandKwh: number | null;
@@ -160,8 +193,9 @@ export function regionFromAddress(address: string): string | null {
   return SEOUL_GU.test(address) ? '서울' : null;
 }
 
-export function dutyRateOf(year: number): number {
-  let rate = DUTY_RATES[0].rate;
+/** 2020년 전의 비율은 확인하지 않아 null. */
+export function dutyRateOf(year: number): number | null {
+  let rate: number | null = null;
   for (const d of DUTY_RATES) if (year >= d.from) rate = d.rate;
   return rate;
 }
@@ -171,8 +205,11 @@ export function compareRates(inputs: Pick<EnergyInputs, 'useKey' | 'regionKey' |
   if (inputs.useKey !== 'apartment' || inputs.regionKey !== '서울') {
     return [{ label: `공공기관 의무비율 ${year}년`, rate: dutyRateOf(year), note: '주거용·민간 건축물은 대상이 아님' }];
   }
+  if (SEOUL_PAST_RATES[year] !== undefined) {
+    return [{ label: `서울시 민간 공동주택 의무비율 ${year}년`, rate: SEOUL_PAST_RATES[year], note: '가장 큰 규모 단지 기준. 작은 단지는 0.5~1.0%p 낮음' }];
+  }
   if (SEOUL_APARTMENT_RATES[0].rates[year] === undefined) {
-    return [{ label: `서울시 민간 공동주택 의무비율 ${year}년`, rate: null, note: '현행 고시 표에는 2023~2027년만 있음' }];
+    return [{ label: `서울시 민간 공동주택 의무비율 ${year}년`, rate: null, note: '확인된 값은 2016~2027년' }];
   }
   return SEOUL_APARTMENT_RATES.map((g) => ({
     label: `서울시 민간 공동주택 의무비율 ${year}년, ${g.label}`, rate: g.rates[year], note: '태양광 외 설비와 대체 비율까지 합쳐 채우는 값',
@@ -187,31 +224,65 @@ export function defaultInputs(address: string, now = new Date()): EnergyInputs {
   return {
     moduleW: 640, moduleLongMm: 2465, moduleShortMm: 1134, fillPct: 95, tiltDeg: 0,
     useKey: 'apartment', customKwh: null, regionKey: regionFromAddress(address),
-    floorAreaM2: null, floorSource: null, year: seoulYear(now),
+    floorAreaM2: null, floorSource: null, year: seoulYear(now), baseDate: null,
   };
+}
+
+// 기준일이 생기기 전에 저장한 값에는 baseDate가 없다.
+const dateOf = (i: EnergyInputs): string | null => i.baseDate ?? null;
+const apartment230 = (i: EnergyInputs): boolean => (dateOf(i) ?? '9999') >= APARTMENT_230_FROM;
+
+/** 기준일에 맞는 계수를 고른다. 날짜는 YYYY-MM-DD라 글자 순서가 곧 날짜 순서다. */
+export function coefficients(inputs: EnergyInputs): Pick<EnergyView, 'pvFactor' | 'unitUseKwh' | 'useFactor'> {
+  const date = dateOf(inputs);
+  let pvFactor: number | null = date === null ? PV_FACTOR : null;
+  if (date !== null) for (const p of PV_FACTORS) if (date >= p.from) pvFactor = p.factor;
+  if (inputs.useKey === CUSTOM_USE) return { pvFactor, unitUseKwh: inputs.customKwh, useFactor: 1 };
+  const key = inputs.useKey === 'apartment' && !apartment230(inputs) ? 'lodging' : inputs.useKey;
+  const use = USES.find((u) => u.key === key);
+  return { pvFactor, unitUseKwh: use?.kwh ?? null, useFactor: date !== null && date < USE_FACTOR_END ? (use?.oldFactor ?? 1) : 1 };
+}
+
+function periodNotes(inputs: EnergyInputs): string[] {
+  const date = dateOf(inputs);
+  if (date === null) return [];
+  const notes = [`기준일 ${date}에 쓰이던 계수로 계산했습니다. 서울시 기준은 허가나 건축위원회 심의를 신청한 날로 판단하므로, 개정일 앞뒤의 단지는 실제 적용 기준을 서류로 확인하세요.`];
+  if (date < PV_FACTORS[0].from) notes.push('2013년 7월 1일 전의 태양광 보정계수는 자료가 없어 설치비율을 계산하지 않습니다.');
+  if (inputs.useKey === 'apartment' && !apartment230(inputs)) {
+    notes.push('2017년 9월 28일 전의 서울시 기준(2016년판)은 공동주택에 숙박시설 값 526.55 kWh/㎡·yr를 썼습니다. 2016년 3월 전에도 같았는지는 확인하지 못했습니다.');
+  }
+  if (inputs.useKey === CUSTOM_USE && date < USE_FACTOR_END) notes.push('직접 넣은 단위 에너지사용량에는 용도별 보정계수를 곱하지 않습니다.');
+  return notes;
+}
+
+/** 실제로 있는 날짜인지 본다. */
+function validDate(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v < '2000-01-01' || v > '2100-12-31') return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
 export function computeEnergy(inputs: EnergyInputs, areas: { arrayAreaM2: number; moduleAreaM2: number }): EnergyView {
   const moduleM2 = (inputs.moduleLongMm * inputs.moduleShortMm) / 1e6;
   const wattPerM2 = inputs.moduleW / moduleM2;
   const slope = 1 / Math.cos((inputs.tiltDeg * Math.PI) / 180);
-  const unitUseKwh = inputs.useKey === CUSTOM_USE ? inputs.customKwh : (USES.find((u) => u.key === inputs.useKey)?.kwh ?? null);
+  const { pvFactor, unitUseKwh, useFactor } = coefficients(inputs);
   const regionFactor = REGIONS.find((r) => r.key === inputs.regionKey)?.factor ?? null;
   const demandKwh = inputs.floorAreaM2 !== null && unitUseKwh !== null && regionFactor !== null
-    ? inputs.floorAreaM2 * unitUseKwh * regionFactor
+    ? inputs.floorAreaM2 * unitUseKwh * useFactor * regionFactor
     : null;
   const figure = (areaM2: number, fill: number): EnergyFigure => {
     const capacityKw = (areaM2 * fill * slope * wattPerM2) / 1000;
     const rawKwh = capacityKw * PV_YIELD;
-    const productionKwh = rawKwh * PV_FACTOR;
-    return { areaM2, capacityKw, rawKwh, productionKwh, ratio: demandKwh ? productionKwh / demandKwh : null };
+    const productionKwh = pvFactor === null ? null : rawKwh * pvFactor;
+    return { areaM2, capacityKw, rawKwh, productionKwh, ratio: demandKwh && productionKwh !== null ? productionKwh / demandKwh : null };
   };
   return {
-    inputs, wattPerM2, unitUseKwh, regionFactor, demandKwh, compare: compareRates(inputs),
+    inputs, wattPerM2, pvFactor, unitUseKwh, useFactor, regionFactor, demandKwh, compare: compareRates(inputs),
     array: figure(areas.arrayAreaM2, inputs.fillPct / 100),
     // 모듈 픽셀은 이미 모듈만 센 면적이므로 틈을 빼지 않는다.
     module: figure(areas.moduleAreaM2, 1),
-    notes: inputs.useKey === 'apartment' ? [APARTMENT_NOTE, ...ENERGY_NOTES] : ENERGY_NOTES,
+    notes: [...periodNotes(inputs), ...(inputs.useKey === 'apartment' && apartment230(inputs) ? [APARTMENT_NOTE] : []), ...ENERGY_NOTES],
   };
 }
 
@@ -228,7 +299,8 @@ export function parseInputs(body: unknown): EnergyInputs | null {
     (b.regionKey === null || REGIONS.some((r) => r.key === b.regionKey)) &&
     (b.floorAreaM2 === null || within(b.floorAreaM2, 1, 1e8)) &&
     (b.floorSource === null || b.floorSource === 'registry' || b.floorSource === 'manual') &&
-    within(b.year, 2020, 2100) && Number.isInteger(b.year);
+    within(b.year, 2000, 2100) && Number.isInteger(b.year) &&
+    (b.baseDate === undefined || b.baseDate === null || validDate(b.baseDate));
   if (!ok) return null;
   return {
     moduleW: b.moduleW as number, moduleLongMm: b.moduleLongMm as number, moduleShortMm: b.moduleShortMm as number,
@@ -237,6 +309,7 @@ export function parseInputs(body: unknown): EnergyInputs | null {
     regionKey: b.regionKey as string | null,
     floorAreaM2: b.floorAreaM2 as number | null,
     floorSource: b.floorAreaM2 === null ? null : (b.floorSource as EnergyInputs['floorSource']),
-    year: b.year as number,
+    year: typeof b.baseDate === 'string' ? Number(b.baseDate.slice(0, 4)) : (b.year as number),
+    baseDate: (b.baseDate as string | null | undefined) ?? null,
   };
 }

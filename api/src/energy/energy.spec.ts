@@ -33,6 +33,35 @@ describe('computeEnergy', () => {
     expect(v.compare.map((c) => c.rate)).toEqual([0.115, 0.11, 0.105]);
   });
 
+  it('uses the coefficients in force on the base date', () => {
+    const at = (baseDate: string | null, useKey = 'apartment') => {
+      const v = computeEnergy({ ...easy, floorAreaM2: 10_000, floorSource: 'manual', baseDate, useKey }, { arrayAreaM2: 1000, moduleAreaM2: 700 });
+      return [v.pvFactor, v.unitUseKwh, v.useFactor];
+    };
+    expect(at('2013-06-30')).toEqual([null, 526.55, 1.22]);
+    expect(at('2013-07-01')).toEqual([4.14, 526.55, 1.22]);
+    expect(at('2017-03-31')).toEqual([4.14, 526.55, 1.22]);
+    expect(at('2017-04-01')).toEqual([1.56, 526.55, 1]);
+    expect(at('2017-09-27')).toEqual([1.56, 526.55, 1]);
+    expect(at('2017-09-28')).toEqual([1.56, 230, 1]);
+    expect(at('2022-08-16')).toEqual([1.56, 230, 1]);
+    expect(at('2022-08-17')).toEqual([0.95, 230, 1]);
+    expect(at(null)).toEqual([0.95, 230, 1]);
+    expect(at('2015-01-01', 'medical')).toEqual([4.14, 643.52, 1]);
+    const old = computeEnergy({ ...easy, floorAreaM2: 10_000, floorSource: 'manual', baseDate: '2015-01-01' }, { arrayAreaM2: 1000, moduleAreaM2: 700 });
+    expect(old.array.ratio).toBeCloseTo((180 * 1358 * 4.14) / (10_000 * 526.55 * 1.22), 9);
+    const unknown = computeEnergy({ ...easy, floorAreaM2: 10_000, floorSource: 'manual', baseDate: '2010-01-01' }, { arrayAreaM2: 1000, moduleAreaM2: 700 });
+    expect([unknown.array.productionKwh, unknown.array.ratio]).toEqual([null, null]);
+  });
+
+  it('treats values saved before base dates existed as current', () => {
+    const { baseDate: _, ...saved } = { ...easy, floorAreaM2: 10_000, floorSource: 'manual' as const };
+    expect(computeEnergy(saved as typeof easy, { arrayAreaM2: 1000, moduleAreaM2: 700 }).pvFactor).toBe(0.95);
+    expect(parseInputs(saved)).toMatchObject({ baseDate: null, year: 2026 });
+    expect(parseInputs({ ...saved, baseDate: '2016-05-01' })).toMatchObject({ baseDate: '2016-05-01', year: 2016 });
+    for (const baseDate of ['2016-02-30', '2016-5-1', '1999-01-01', 20160501]) expect(parseInputs({ ...saved, baseDate })).toBeNull();
+  });
+
   it('corrects the projected area for tilt', () => {
     expect(computeEnergy({ ...easy, tiltDeg: 60 }, { arrayAreaM2: 1000, moduleAreaM2: 0 }).array.capacityKw).toBeCloseTo(360, 6);
   });
@@ -57,6 +86,7 @@ describe('regionFromAddress', () => {
 describe('dutyRateOf', () => {
   it('follows the year table', () => {
     expect([2021, 2025, 2026, 2027, 2028, 2035].map(dutyRateOf)).toEqual([0.3, 0.34, 0.36, 0.36, 0.38, 0.4]);
+    expect(dutyRateOf(2019)).toBeNull();
   });
 });
 
@@ -64,7 +94,7 @@ describe('compareRates', () => {
   it('gives the Seoul table only for Seoul apartments, and never guesses a missing year', () => {
     const seoul = { useKey: 'apartment', regionKey: '서울' };
     expect(compareRates({ ...seoul, year: 2024 }).map((c) => c.rate)).toEqual([0.105, 0.1, 0.095]);
-    expect(compareRates({ ...seoul, year: 2022 }).map((c) => c.rate)).toEqual([null]);
+    expect(compareRates({ ...seoul, year: 2015 }).map((c) => c.rate)).toEqual([null]);
     expect(compareRates({ ...seoul, year: 2028 }).map((c) => c.rate)).toEqual([null]);
     expect(compareRates({ ...seoul, regionKey: '경기', year: 2026 }).map((c) => c.rate)).toEqual([0.36]);
     expect(compareRates({ ...seoul, useKey: 'medical', year: 2026 }).map((c) => c.rate)).toEqual([0.36]);

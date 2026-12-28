@@ -70,11 +70,11 @@ export interface EnergyInputs {
   fillPct: number; tiltDeg: number;
   useKey: string; customKwh: number | null; regionKey: string | null;
   floorAreaM2: number | null; floorSource: 'registry' | 'manual' | null;
-  year: number;
+  year: number; baseDate?: string | null;
 }
-export interface EnergyFigure { areaM2: number; capacityKw: number; rawKwh: number; productionKwh: number; ratio: number | null }
+export interface EnergyFigure { areaM2: number; capacityKw: number; rawKwh: number; productionKwh: number | null; ratio: number | null }
 export interface EnergyView {
-  inputs: EnergyInputs; wattPerM2: number; unitUseKwh: number | null; regionFactor: number | null;
+  inputs: EnergyInputs; wattPerM2: number; pvFactor: number | null; unitUseKwh: number | null; useFactor: number; regionFactor: number | null;
   demandKwh: number | null; compare: Array<{ label: string; rate: number | null; note: string }>; array: EnergyFigure; module: EnergyFigure; notes: string[];
 }
 export interface AnalysisView {
