@@ -6,7 +6,7 @@ import type { TitleRow } from '../registry/registry.client.js';
 import { RegistryLookup } from '../registry/registry.controller.js';
 import type { Building } from '../types.js';
 import { VworldClient, bboxOfRings, markDemolished } from '../vworld/vworld.client.js';
-import { FLOOR_M, dongKey, median, resolveHeight, titlesByDong, type HeightSource } from './heights.js';
+import { FLOOR_M, dongKey, fallbackHeight, isAuxiliary, resolveHeight, titlesByDong, type HeightSource } from './heights.js';
 import {
   FAIR_LOSS, GOOD_LOSS, MIN_ALT_DEG, REP_DAYS, REP_HOURS, computeShading, inRing, repSunUp, ringArea,
   type ShadeBuilding, type XY,
@@ -96,6 +96,11 @@ export class ShadingService {
     const allPts = complex.flatMap((b) => b.ring);
     const origin: LonLat = allPts.length ? centroidOf(allPts) : [126.978, 37.5665];
 
+    // 대장 조회는 브이월드 조회와 동시에 시작한다(결과는 2)에서 쓴다).
+    const registryLookup = this.lookup.enabled
+      ? this.lookup.find(row.address.trim(), origin[0], origin[1]).then((v) => ({ v }), () => null)
+      : null;
+
     // 1) 주변 건물(브이월드). 못 받으면 단지 안 동끼리만 계산한다.
     let fetched: Building[] = [];
     const box = bboxOfRings(complex.map((b) => b.ring), NEIGHBOR_REACH_M);
@@ -115,16 +120,13 @@ export class ShadingService {
     // 2) 단지의 건축물대장(동별 높이·층수)
     let registry: ShadingView['registry'] = 'off';
     let titles = new Map<string, TitleRow>();
-    if (this.lookup.enabled) {
-      try {
-        const v = await this.lookup.find(row.address.trim(), origin[0], origin[1]);
-        titles = titlesByDong(v?.titles ?? []);
-        registry = titles.size > 0 ? 'ok' : 'none';
-      } catch {
-        registry = 'error';
-      }
+    if (registryLookup) {
+      const found = await registryLookup;
+      titles = titlesByDong(found?.v?.titles ?? []);
+      registry = !found ? 'error' : titles.size > 0 ? 'ok' : 'none';
     }
-    if (registry !== 'ok') notes.push('건축물대장에서 동별 높이를 찾지 못했습니다. 높이를 직접 넣으면 결과가 정확해집니다.');
+    if (registry === 'error') notes.push('건축물대장 서비스가 응답하지 않아 대장 높이를 쓰지 못했습니다. 잠시 뒤 [다시 계산]을 눌러 주세요.');
+    else if (registry !== 'ok') notes.push('건축물대장에서 동별 높이를 찾지 못했습니다. 높이를 직접 넣으면 결과가 정확해집니다.');
 
     // 3) 단지 안 동의 높이
     const views: ShadingBuildingView[] = [];
@@ -133,8 +135,13 @@ export class ShadingService {
       const src = fetchedById.get(b.id) ?? b;
       return resolveHeight(manual[b.id], key ? titles.get(key) : undefined, src);
     });
-    const known = complexH.filter((h) => h.heightM !== null && h.source !== 'vworld-floors').map((h) => h.heightM!);
-    const fallback = median(known.length ? known : complexH.filter((h) => h.heightM !== null).map((h) => h.heightM!));
+    const mainIdx = complex.map((_, i) => i).filter((i) => !isAuxiliary(complex[i]!.name));
+    const known = mainIdx.filter((i) => complexH[i]!.heightM !== null).map((i) => complexH[i]!.heightM!);
+    const fallback = fallbackHeight(known, mainIdx.length, [...titles.values()]);
+    const fromFloors = mainIdx.filter((i) => complexH[i]!.source === 'vworld-floors').map((i) => complexH[i]!.floors);
+    if (fromFloors.length >= 3 && fromFloors.length === mainIdx.length && new Set(fromFloors).size === 1) {
+      notes.push(`브이월드에 모든 동이 ${fromFloors[0]}층으로 똑같이 적혀 있습니다. 실제 층수가 동마다 다르면 단지 안 동끼리의 음영이 빠지니 높이를 확인해 주세요.`);
+    }
     let estimated = 0, skipped = 0;
     const toXY = this.projector(origin);
     const shade: ShadeBuilding[] = [];
@@ -144,7 +151,7 @@ export class ShadingService {
       if (notVisible.has(b.id) && excluded.has(b.id)) return; // 영상에 건물이 없던 윤곽은 아예 뺀다
       let h = complexH[i]!;
       const receiver = !excluded.has(b.id);
-      if (h.heightM === null && fallback !== null) {
+      if (h.heightM === null && fallback !== null && !isAuxiliary(b.name)) {
         h = { ...h, heightM: fallback, source: 'estimated' };
       }
       if (receiver && h.source === 'estimated') estimated++;
@@ -202,7 +209,7 @@ export class ShadingService {
     const withPanels = results.filter((r) => r.panelLoss !== null && r.panelAreaM2 > 0);
     const panelAreaM2 = withPanels.reduce((t, r) => t + r.panelAreaM2, 0);
 
-    if (estimated > 0) notes.push(`높이를 찾지 못한 ${estimated}개 동은 같은 단지에서 높이를 아는 동들의 가운데값으로 추정했습니다.`);
+    if (estimated > 0) notes.push(`높이를 찾지 못한 ${estimated}개 동은 같은 단지 동들의 높이 가운데값으로 추정했습니다.`);
     if (skipped > 0) notes.push(`${skipped}개 동은 높이를 알 수 없어 계산하지 못했습니다. 높이를 넣어 주세요.`);
     if (unknownNeighbors > 0) notes.push(`주변 건물 ${unknownNeighbors}곳은 높이 자료가 없어 그림자를 만들지 않는 것으로 계산했습니다.`);
     notes.push('옥탑·난간·옥상 설비의 높이 자료가 없어 반영하지 못했습니다. 실제 음영은 이 결과보다 큽니다.');
