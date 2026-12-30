@@ -186,3 +186,28 @@ button.link:disabled { color: #999; cursor: default; }
 .ba-details { font-size: 13px; line-height: 1.7; }
 .ba-details summary { cursor: pointer; font-weight: 600; }
 .button-link.is-disabled { opacity: 0.5; pointer-events: none; }
+
+.shading { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
+.shading__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shading__head h3 { font-size: 15px; margin: 0; }
+.shading__tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.shading__tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; }
+.shading__tile--strong { border-color: var(--accent); }
+.shading__tile-label { font-size: 12px; font-weight: 600; }
+.shading__tile-value { font-size: 24px; font-weight: 700; }
+.shading__tile--strong .shading__tile-value { color: var(--accent); }
+.shading__hour { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.shading__hour input { width: 220px; }
+.shading__plan { width: 100%; max-height: 620px; border: 1px solid var(--border); border-radius: 6px; background: #eef0f3; }
+.shading__label { fill: #111; stroke: rgba(255, 255, 255, 0.85); stroke-width: 0.8px; paint-order: stroke; font-weight: 700; }
+.shading__legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--muted); margin: 0; }
+.shading__swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #9aa0a8; vertical-align: -2px; margin-right: 2px; }
+.shading__swatch--dashed { background: #f7f7f8; border-style: dashed; }
+.shading__height { width: 72px; font: inherit; font-size: 12px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; text-align: right; }
+.shading__notes { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+.badge--ok { background: #e6f4ea; color: #1e6b34; }
+.segmented { display: inline-flex; }
+.segmented button { border-radius: 0; margin-left: -1px; }
+.segmented button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.segmented button:last-child { border-radius: 0 6px 6px 0; }
+.segmented button.active { position: relative; z-index: 1; }

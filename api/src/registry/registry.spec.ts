@@ -40,8 +40,8 @@ describe('RegistryClient', () => {
 
 describe('summarize', () => {
   const titles = [
-    { dongNm: '101동', bldNm: '', archAreaM2: 500, floor: { totalM2: 9000, parkingM2: 1000, farM2: 7000 }, purpose: '공동주택', useAprDay: '', kind: '주건축물' },
-    { dongNm: '경비실', bldNm: '', archAreaM2: 20, floor: { totalM2: 20, parkingM2: 0, farM2: 20 }, purpose: '', useAprDay: '', kind: '부속건축물' },
+    { dongNm: '101동', bldNm: '', archAreaM2: 500, floor: { totalM2: 9000, parkingM2: 1000, farM2: 7000 }, purpose: '공동주택', useAprDay: '', kind: '주건축물', heightM: 0, floors: 0 },
+    { dongNm: '경비실', bldNm: '', archAreaM2: 20, floor: { totalM2: 20, parkingM2: 0, farM2: 20 }, purpose: '', useAprDay: '', kind: '부속건축물', heightM: 0, floors: 0 },
   ];
   it('prefers the recap area', () => {
     const v = summarize('x', [{ bldNm: 'A', archAreaM2: 530, floor: { totalM2: 12000, parkingM2: 3000, farM2: 8000 }, mainBldCnt: 1, useAprDay: '' }], titles);

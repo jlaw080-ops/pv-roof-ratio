@@ -115,6 +115,45 @@ export function saveEnergy(id: string, inputs: EnergyInputs): Promise<EnergyView
   });
 }
 
+/** api/src/shading/shading.service.ts를 옮긴 것. 좌표는 단지 가운데를 원점으로 한 평면 미터(x 동, y 북). */
+export type HeightSource = 'manual' | 'registry' | 'registry-floors' | 'vworld' | 'vworld-floors' | 'estimated' | 'unknown';
+export interface ShadingBuilding {
+  id: string; name: string; role: 'receiver' | 'excluded' | 'neighbor'; ring: Array<[number, number]>;
+  heightM: number | null; heightSource: HeightSource; floors: number | null;
+}
+export interface ShadingResult {
+  id: string; name: string; heightM: number; heightSource: HeightSource;
+  roofAreaM2: number; roofLoss: number | null; winterShare: number | null;
+  goodAreaM2: number; fairAreaM2: number; poorAreaM2: number;
+  panelAreaM2: number; panelLoss: number | null;
+  cellM: number;
+  /** [x, y, 연간 음영률(천분율), 동지 비트, 춘분 비트, 하지 비트] */
+  cells: number[][];
+}
+export interface ShadingView {
+  origin: LonLat; tiltDeg: number;
+  assumptions: { floorM: number; beamShare: number; goodLoss: number; fairLoss: number; minAltDeg: number; reachM: number };
+  days: Array<{ key: string; label: string; sunUp: boolean[] }>;
+  hours: number[];
+  buildings: ShadingBuilding[];
+  results: ShadingResult[];
+  totals: { roofAreaM2: number; goodAreaM2: number; fairAreaM2: number; poorAreaM2: number; roofLoss: number | null; panelAreaM2: number; panelLoss: number | null };
+  counts: { receivers: number; estimated: number; skipped: number; neighbors: number; unknownNeighbors: number };
+  registry: 'ok' | 'none' | 'error' | 'off';
+  notes: string[];
+}
+export function getShading(id: string): Promise<ShadingView> {
+  return request(`/api/analyses/${encodeURIComponent(id)}/shading`);
+}
+/** 사람이 고친 건물 높이(m)를 저장하고 다시 계산한 결과를 받는다. */
+export function saveShadingHeights(id: string, heights: Record<string, number>): Promise<ShadingView> {
+  return request(`/api/analyses/${encodeURIComponent(id)}/shading/heights`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ heights }),
+  });
+}
+
 export interface EnergyBasis {
   uses: Array<{ key: string; label: string; kwh: number }>;
   customUse: string;

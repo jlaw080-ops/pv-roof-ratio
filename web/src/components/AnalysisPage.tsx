@@ -8,6 +8,7 @@ import type { AdjustState, AnalysisView, EnergyView, LonLat, Pt } from '../types
 import ImageryCanvas, { type CanvasRing } from './ImageryCanvas';
 import KakaoReference from './KakaoReference';
 import ResultsPanel from './ResultsPanel';
+import ShadingSection from './ShadingSection';
 
 const LOADING_MESSAGE = '분석 결과를 불러오는 중입니다';
 const UNKNOWN_ERROR = '알 수 없는 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
@@ -259,6 +260,7 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
           view={view}
           manual={{ arrays: state.manualArrays ?? [], onAdd: onAddManual, onRemove: onRemoveManual, recalculating: inFlight > 0, autoOff: state.autoOff === true, onAutoOff, kakaoOffsets: state.kakaoOffsets ?? {}, onKakaoOffset }}
         />
+        <ShadingSection analysisId={id} stale={`${view.state.excludedIds.join(',')}|${view.totals.arrayAreaM2}|${view.energy?.inputs.tiltDeg ?? 0}`} />
       </div>
       <aside className="analysis__side">
         <p className="muted">{view.address}</p>

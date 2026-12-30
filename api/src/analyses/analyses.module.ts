@@ -26,5 +26,6 @@ import { AnalysesService } from './analyses.service.js';
       useFactory: (stitch: StitchService, repo: AnalysesRepository) => new AnalysesService(stitch, repo),
     },
   ],
+  exports: [AnalysesService],
 })
 export class AnalysesModule {}
