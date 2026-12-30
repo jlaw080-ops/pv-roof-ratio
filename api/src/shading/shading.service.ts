@@ -36,6 +36,9 @@ export interface ShadingResultView {
   roofAreaM2: number; roofLoss: number | null; winterShare: number | null;
   goodAreaM2: number; fairAreaM2: number; poorAreaM2: number;
   panelAreaM2: number; panelLoss: number | null;
+  panelGoodM2: number; panelFairM2: number; panelPoorM2: number;
+  /** 이 동 옥상의 어레이 테두리(평면 미터). 화면이 음영 구간 위에 겹쳐 그린다. */
+  panels: XY[][];
   cellM: number;
   /** [x, y, 연간 음영률(천분율), 동지 비트, 춘분 비트, 하지 비트] */
   cells: number[][];
@@ -51,6 +54,7 @@ export interface ShadingView {
   totals: {
     roofAreaM2: number; goodAreaM2: number; fairAreaM2: number; poorAreaM2: number;
     roofLoss: number | null; panelAreaM2: number; panelLoss: number | null;
+    panelGoodM2: number; panelFairM2: number; panelPoorM2: number;
   };
   counts: { receivers: number; estimated: number; skipped: number; neighbors: number; unknownNeighbors: number };
   registry: 'ok' | 'none' | 'error' | 'off';
@@ -62,7 +66,7 @@ export function summaryOf(v: ShadingView): ShadingView {
   return {
     ...v,
     buildings: v.buildings.filter((b) => b.role !== 'neighbor').map((b) => ({ ...b, ring: [] })),
-    results: v.results.map((r) => ({ ...r, cells: [] })),
+    results: v.results.map((r) => ({ ...r, cells: [], panels: [] })),
   };
 }
 
@@ -192,6 +196,7 @@ export class ShadingService {
     // 5) 계산
     const tiltDeg = (row.state.energy ?? defaultInputs(row.address)).tiltDeg;
     const shades = computeShading(shade, { lat: origin[1], lon: origin[0], tiltDeg });
+    const panelsOf = new Map(shade.map((b) => [b.id, b.panels ?? []]));
     const nameOf = new Map(views.map((v) => [v.id, v]));
     const results: ShadingResultView[] = shades.map((s) => {
       const v = nameOf.get(s.id)!;
@@ -200,6 +205,8 @@ export class ShadingService {
         roofAreaM2: round(s.roofAreaM2), roofLoss: s.roofLoss === null ? null : round(s.roofLoss, 4), winterShare: s.winterShare === null ? null : round(s.winterShare, 4),
         goodAreaM2: round(s.goodAreaM2), fairAreaM2: round(s.fairAreaM2), poorAreaM2: round(s.poorAreaM2),
         panelAreaM2: round(s.panelAreaM2), panelLoss: s.panelLoss === null ? null : round(s.panelLoss, 4),
+        panelGoodM2: round(s.panelGoodM2), panelFairM2: round(s.panelFairM2), panelPoorM2: round(s.panelPoorM2),
+        panels: panelsOf.get(s.id)!.filter((r) => r.length >= 3).map((r) => r.map(([x, y]) => [round(x), round(y)] as XY)),
         cellM: s.cellM,
         cells: s.cells.map((c) => [c.x, c.y, Math.round(c.loss * 1000), c.masks[0]!, c.masks[1]!, c.masks[2]!]),
       };
@@ -227,6 +234,7 @@ export class ShadingService {
         roofAreaM2: round(roofAreaM2), goodAreaM2: round(sum((r) => r.goodAreaM2)), fairAreaM2: round(sum((r) => r.fairAreaM2)), poorAreaM2: round(sum((r) => r.poorAreaM2)),
         roofLoss: roofAreaM2 > 0 ? round(sum((r) => (r.roofLoss ?? 0) * r.roofAreaM2) / roofAreaM2, 4) : null,
         panelAreaM2: round(panelAreaM2),
+        panelGoodM2: round(sum((r) => r.panelGoodM2)), panelFairM2: round(sum((r) => r.panelFairM2)), panelPoorM2: round(sum((r) => r.panelPoorM2)),
         panelLoss: panelAreaM2 > 0 ? round(withPanels.reduce((t, r) => t + r.panelLoss! * r.panelAreaM2, 0) / panelAreaM2, 4) : null,
       },
       counts: { receivers: results.length, estimated, skipped, neighbors: neighbors.length, unknownNeighbors },

@@ -260,7 +260,7 @@ function AnalysisWorkspace({ initial }: { initial: AnalysisView }) {
           view={view}
           manual={{ arrays: state.manualArrays ?? [], onAdd: onAddManual, onRemove: onRemoveManual, recalculating: inFlight > 0, autoOff: state.autoOff === true, onAutoOff, kakaoOffsets: state.kakaoOffsets ?? {}, onKakaoOffset }}
         />
-        <ShadingSection analysisId={id} stale={`${view.state.excludedIds.join(',')}|${view.totals.arrayAreaM2}|${view.energy?.inputs.tiltDeg ?? 0}`} />
+        <ShadingSection analysisId={id} title={view.address.replace(/\s*\(.*/, '')} stale={`${view.state.excludedIds.join(',')}|${view.totals.arrayAreaM2}|${view.energy?.inputs.tiltDeg ?? 0}`} />
       </div>
       <aside className="analysis__side">
         <p className="muted">{view.address}</p>

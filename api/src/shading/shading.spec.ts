@@ -74,6 +74,7 @@ describe('computeShading', () => {
     expect(r.panelAreaM2).toBe(64);
     // 남쪽 끝에 놓인 패널은 옥상 평균보다 더 가려진다.
     expect(r.panelLoss!).toBeGreaterThan(r.roofLoss!);
+    expect(r.panelGoodM2 + r.panelFairM2 + r.panelPoorM2).toBeCloseTo(64, 5);
     expect(computeShading([low, south], SEOUL)[0]!.panelLoss).toBeNull();
   });
   it('가중치 합이 맑은 날 연간 수평면 직달 일사량 규모와 맞는다', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShadingBuilding } from './api';
-import { isRoughSource, lossColor, shadedAt, viewBoxOf, withHeight } from './shading';
+import { isRoughSource, lossColor, shadedAt, viewBoxOf, withHeight, zoneOf } from './shading';
 
 const b = (id: string, over: Partial<ShadingBuilding> = {}): ShadingBuilding => ({
   id, name: id, role: 'receiver', ring: [[0, 0], [10, 0], [10, 20], [0, 20]], heightM: 60, heightSource: 'registry', floors: 20, ...over,
@@ -13,6 +13,9 @@ describe('shading helpers', () => {
     expect(lum(lossColor(0.05))).toBeGreaterThan(lum(lossColor(0.2)));
     expect(lum(lossColor(0.2))).toBeGreaterThan(lum(lossColor(0.8)));
     expect(lossColor(5)).toBe(lossColor(1));
+  });
+  it('음영 구간은 경계값까지 좋은 쪽에 넣는다', () => {
+    expect([0, 0.1, 0.101, 0.3, 0.301].map((v) => zoneOf(v, 0.1, 0.3))).toEqual(['good', 'good', 'fair', 'fair', 'poor']);
   });
   it('시각 비트를 읽는다', () => {
     expect(shadedAt(0b100, 2)).toBe(true);

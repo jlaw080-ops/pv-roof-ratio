@@ -126,6 +126,9 @@ export interface ShadingResult {
   roofAreaM2: number; roofLoss: number | null; winterShare: number | null;
   goodAreaM2: number; fairAreaM2: number; poorAreaM2: number;
   panelAreaM2: number; panelLoss: number | null;
+  panelGoodM2: number; panelFairM2: number; panelPoorM2: number;
+  /** 어레이 테두리(평면 미터) */
+  panels: Array<Array<[number, number]>>;
   cellM: number;
   /** [x, y, 연간 음영률(천분율), 동지 비트, 춘분 비트, 하지 비트] */
   cells: number[][];
@@ -137,7 +140,7 @@ export interface ShadingView {
   hours: number[];
   buildings: ShadingBuilding[];
   results: ShadingResult[];
-  totals: { roofAreaM2: number; goodAreaM2: number; fairAreaM2: number; poorAreaM2: number; roofLoss: number | null; panelAreaM2: number; panelLoss: number | null };
+  totals: { roofAreaM2: number; goodAreaM2: number; fairAreaM2: number; poorAreaM2: number; roofLoss: number | null; panelAreaM2: number; panelLoss: number | null; panelGoodM2: number; panelFairM2: number; panelPoorM2: number };
   counts: { receivers: number; estimated: number; skipped: number; neighbors: number; unknownNeighbors: number };
   registry: 'ok' | 'none' | 'error' | 'off';
   notes: string[];

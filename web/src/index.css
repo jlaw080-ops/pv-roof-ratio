@@ -199,7 +199,11 @@ button.link:disabled { color: #999; cursor: default; }
 .shading__hour { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .shading__hour input { width: 220px; }
 .shading__plan { width: 100%; max-height: 620px; border: 1px solid var(--border); border-radius: 6px; background: #eef0f3; }
-.shading__label { fill: #111; stroke: rgba(255, 255, 255, 0.85); stroke-width: 0.8px; paint-order: stroke; font-weight: 700; }
+.shading__check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.shading__bars { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.shading__bar { display: grid; grid-template-columns: 150px minmax(80px, 1fr) auto; gap: 10px; align-items: center; }
+.shading__bar-track { display: flex; height: 14px; border: 1px solid var(--border); }
+.shading__bar-track i { display: block; }
 .shading__legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--muted); margin: 0; }
 .shading__swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #9aa0a8; vertical-align: -2px; margin-right: 2px; }
 .shading__swatch--dashed { background: #f7f7f8; border-style: dashed; }
