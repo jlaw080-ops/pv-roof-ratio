@@ -66,6 +66,10 @@ export interface BuildingShade {
   panelAreaM2: number;
   /** 지금 패널 자리의 연간 직달 음영률. 패널이 없으면 null. */
   panelLoss: number | null;
+  /** 패널 면적을 음영 구간(적음/주의/불리)으로 나눈 값(㎡). */
+  panelGoodM2: number;
+  panelFairM2: number;
+  panelPoorM2: number;
 }
 
 export function ringArea(ring: XY[]): number {
@@ -226,9 +230,17 @@ export function computeShading(buildings: ShadeBuilding[], opt: ShadeOptions): B
       for (const b of winterBits) if (masks[i]![0]! & (1 << b)) winter++;
       cells.push({ x: Math.round(pts[i]![0] * 10) / 10, y: Math.round(pts[i]![1] * 10) / 10, loss: Math.round(l * 1000) / 1000, masks: masks[i]! });
     }
-    let pSum = 0;
-    for (let i = nr; i < n; i++) pSum += lossOf(i);
+    let pSum = 0, pGood = 0, pFair = 0, pPoor = 0;
+    for (let i = nr; i < n; i++) {
+      const l = lossOf(i);
+      pSum += l;
+      if (l <= GOOD_LOSS) pGood++;
+      else if (l <= FAIR_LOSS) pFair++;
+      else pPoor++;
+    }
     const np = n - nr;
+    const panelAreaM2 = panelRings.reduce((t, p) => t + ringArea(p), 0);
+    const perPanelPt = np > 0 ? panelAreaM2 / np : 0;
     return {
       id: r.id,
       cellM: Math.round(roofCell * 100) / 100,
@@ -239,8 +251,11 @@ export function computeShading(buildings: ShadeBuilding[], opt: ShadeOptions): B
       goodAreaM2: good * perPt,
       fairAreaM2: fair * perPt,
       poorAreaM2: poor * perPt,
-      panelAreaM2: panelRings.reduce((t, p) => t + ringArea(p), 0),
+      panelAreaM2,
       panelLoss: np > 0 ? pSum / np : null,
+      panelGoodM2: pGood * perPanelPt,
+      panelFairM2: pFair * perPanelPt,
+      panelPoorM2: pPoor * perPanelPt,
     };
   });
 }

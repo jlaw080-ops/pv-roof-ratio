@@ -24,6 +24,14 @@ export function lossColor(loss: number): string {
 }
 export const SUNLIT_COLOR = 'rgb(255, 243, 176)';
 export const SHADOW_COLOR = 'rgb(58, 46, 110)';
+/** 음영 구간(적음/주의/불리)의 색과 이름. 경계값은 서버가 준 가정을 쓴다. */
+export const ZONE_COLOR = { good: '#fff1a8', fair: '#f59e42', poor: '#7b2d5b' } as const;
+export const PANEL_COLOR = '#1557d6';
+export type Zone = keyof typeof ZONE_COLOR;
+export function zoneOf(loss: number, goodLoss: number, fairLoss: number): Zone {
+  return loss <= goodLoss ? 'good' : loss <= fairLoss ? 'fair' : 'poor';
+}
+
 export const LEGEND_STEPS = [0, 0.1, 0.3, 0.6, 1];
 
 /** 대표일의 시각 비트에서 그 시각에 그림자가 졌는가. */

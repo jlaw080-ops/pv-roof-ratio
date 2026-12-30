@@ -63,6 +63,8 @@ describe('ShadingService', () => {
     expect(b.heightM).toBe(30);
     expect(b.roofLoss!).toBeGreaterThan(0.1);
     expect(b.panelLoss).toBeNull();
+    expect(a.panels).toHaveLength(1);
+    expect(b.panels).toEqual([]);
     expect(b.cells[0]).toHaveLength(6);
     expect(v.totals.roofAreaM2).toBeCloseTo(800, 0);
     expect(v.totals.goodAreaM2 + v.totals.fairAreaM2 + v.totals.poorAreaM2).toBeCloseTo(800, 0);

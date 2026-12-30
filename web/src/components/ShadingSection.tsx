@@ -1,22 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { ApiError, getShading, saveShadingHeights, type ShadingBuilding, type ShadingView } from '../api';
 import { m2, pct } from '../format';
-import { LEGEND_STEPS, SHADOW_COLOR, SOURCE_LABEL, SUNLIT_COLOR, isRoughSource, lossColor, shadedAt, viewBoxOf, withHeight } from '../shading';
+import { LEGEND_STEPS, PANEL_COLOR, SHADOW_COLOR, SOURCE_LABEL, SUNLIT_COLOR, ZONE_COLOR, isRoughSource, lossColor, shadedAt, viewBoxOf, withHeight, zoneOf } from '../shading';
 
 const LOAD_ERROR = '음영을 계산하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 const PLAN_MARGIN_M = 60;
 
-type Mode = 'annual' | 0 | 1 | 2;
+type Mode = 'zone' | 'annual' | 0 | 1 | 2;
 
 /**
  * 옥상 음영 분석. 단지 안 동과 주변 건물의 그림자가 옥상에 드리우는 정도를 서버가 계산한다.
  * 브이월드와 건축물대장을 다시 조회하므로, 단추를 눌렀을 때만 계산한다.
  */
-export default function ShadingSection({ analysisId, stale }: { analysisId: string; stale: string }) {
+export default function ShadingSection({ analysisId, title, stale }: { analysisId: string; title: string; stale: string }) {
   const [view, setView] = useState<ShadingView | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>('annual');
+  const [mode, setMode] = useState<Mode>('zone');
   const [hourIndex, setHourIndex] = useState(5);
   const [computedFor, setComputedFor] = useState<string | null>(null);
   const alive = useRef(true);
@@ -57,21 +57,32 @@ export default function ShadingSection({ analysisId, stale }: { analysisId: stri
       )}
       {error && <p className="error">{error}</p>}
       {view && computedFor !== stale && <p className="small-notice warn-notice">동 선택이나 어레이가 바뀌었습니다. [다시 계산]을 눌러야 결과에 반영됩니다.</p>}
-      {view && <ShadingResultView view={view} mode={mode} setMode={setMode} hourIndex={hourIndex} setHourIndex={setHourIndex} onHeight={onHeight} busy={loading} />}
+      {view && <ShadingResultView title={title} view={view} mode={mode} setMode={setMode} hourIndex={hourIndex} setHourIndex={setHourIndex} onHeight={onHeight} busy={loading} />}
     </section>
   );
 }
 
 interface ResultProps {
+  title: string;
   view: ShadingView; mode: Mode; setMode: (m: Mode) => void; hourIndex: number; setHourIndex: (i: number) => void;
   onHeight: (b: ShadingBuilding, v: number | null) => void; busy: boolean;
 }
 
-function ShadingResultView({ view, mode, setMode, hourIndex, setHourIndex, onHeight, busy }: ResultProps) {
+function ShadingResultView({ title, view, mode, setMode, hourIndex, setHourIndex, onHeight, busy }: ResultProps) {
+  const [showPanels, setShowPanels] = useState(true);
+  const [saveError, setSaveError] = useState(false);
+  const planRef = useRef<SVGSVGElement>(null);
   const t = view.totals;
   const a = view.assumptions;
   const byId = useMemo(() => new Map(view.buildings.map((b) => [b.id, b])), [view.buildings]);
   const others = view.buildings.filter((b) => b.role !== 'neighbor' && !view.results.some((r) => r.id === b.id));
+  function save() {
+    if (!planRef.current) return;
+    const what = mode === 'zone' ? '음영 구간' : mode === 'annual' ? '연간 음영률' : `${view.days[mode]!.label} ${view.hours[hourIndex]}시`;
+    const legend = legendItems(view, mode, showPanels);
+    const line = `옥상 평균 음영률 ${pct(t.roofLoss)}${t.panelLoss === null ? '' : `, 패널 자리 음영률 ${pct(t.panelLoss)}`}. 옥탑·난간·옥상 설비의 그림자는 빠진 값입니다.`;
+    savePlanPng(planRef.current, `${title} · ${what}`, line, legend).then(() => setSaveError(false), () => setSaveError(true));
+  }
   const share = (v: number) => (t.roofAreaM2 > 0 ? v / t.roofAreaM2 : null);
 
   return (
@@ -91,12 +102,17 @@ function ShadingResultView({ view, mode, setMode, hourIndex, setHourIndex, onHei
 
           <div className="toolbar">
             <span className="segmented">
+              <button type="button" className={mode === 'zone' ? 'secondary active' : 'secondary'} onClick={() => setMode('zone')}>음영 구간</button>
               <button type="button" className={mode === 'annual' ? 'secondary active' : 'secondary'} onClick={() => setMode('annual')}>연간 음영률</button>
               {view.days.map((d, i) => (
                 <button key={d.key} type="button" className={mode === i ? 'secondary active' : 'secondary'} onClick={() => setMode(i as Mode)}>{d.label.replace(/\(.*\)/, '')}</button>
               ))}
             </span>
-            {mode !== 'annual' && (
+            <label className="shading__check">
+              <input type="checkbox" checked={showPanels} onChange={(e) => setShowPanels(e.target.checked)} /> 태양광 패널 겹쳐 보기
+            </label>
+            <button type="button" className="secondary" onClick={save}>그림 저장</button>
+            {typeof mode === 'number' && (
               <label className="shading__hour">
                 <span>{view.hours[hourIndex]}시</span>
                 <input type="range" min={0} max={view.hours.length - 1} step={1} value={hourIndex} onChange={(e) => setHourIndex(Number(e.target.value))} aria-label="시각" />
@@ -104,8 +120,10 @@ function ShadingResultView({ view, mode, setMode, hourIndex, setHourIndex, onHei
               </label>
             )}
           </div>
-          <Plan view={view} mode={mode} hourIndex={hourIndex} />
-          <Legend mode={mode} />
+          {saveError && <p className="error">그림을 저장하지 못했습니다. 다시 눌러 주세요.</p>}
+          {mode === 'zone' && <ZoneBars view={view} />}
+          <Plan svgRef={planRef} view={view} mode={mode} hourIndex={hourIndex} showPanels={showPanels} />
+          <Legend view={view} mode={mode} showPanels={showPanels} />
         </>
       )}
 
@@ -201,7 +219,7 @@ function HeightInput({ b, disabled, onCommit }: { b: ShadingBuilding; disabled: 
 }
 
 /** 북쪽이 위인 평면도. 옥상 격자를 음영률(또는 고른 시각의 그림자)로 칠한다. */
-function Plan({ view, mode, hourIndex }: { view: ShadingView; mode: Mode; hourIndex: number }) {
+function Plan({ svgRef, view, mode, hourIndex, showPanels }: { svgRef: Ref<SVGSVGElement>; view: ShadingView; mode: Mode; hourIndex: number; showPanels: boolean }) {
   const box = viewBoxOf(view.buildings, PLAN_MARGIN_M);
   if (!box) return null;
   // SVG는 y가 아래로 커지므로 북쪽이 위로 가게 y를 뒤집는다.
@@ -211,9 +229,15 @@ function Plan({ view, mode, hourIndex }: { view: ShadingView; mode: Mode; hourIn
   const neighbors = view.buildings.filter((b) => b.role === 'neighbor' && inBox(b.ring));
   const own = view.buildings.filter((b) => b.role !== 'neighbor');
   const font = Math.max(3.5, box.w / 90);
-  const noSun = mode !== 'annual' && !view.days[mode]!.sunUp[hourIndex];
+  const noSun = typeof mode === 'number' && !view.days[mode]!.sunUp[hourIndex];
+  const cellColor = (c: number[]) => {
+    if (mode === 'zone') return ZONE_COLOR[zoneOf(c[2]! / 1000, view.assumptions.goodLoss, view.assumptions.fairLoss)];
+    if (mode === 'annual') return lossColor(c[2]! / 1000);
+    if (noSun) return '#b9bec7';
+    return shadedAt(c[3 + mode]!, hourIndex) ? SHADOW_COLOR : SUNLIT_COLOR;
+  };
   return (
-    <svg className="shading__plan" viewBox={`${box.minX} ${-(box.minY + box.h)} ${box.w} ${box.h}`} role="img" aria-label="옥상 음영 평면도(북쪽이 위)">
+    <svg ref={svgRef} className="shading__plan" viewBox={`${box.minX} ${-(box.minY + box.h)} ${box.w} ${box.h}`} role="img" aria-label="옥상 음영 평면도(북쪽이 위)">
       <rect x={box.minX} y={-(box.minY + box.h)} width={box.w} height={box.h} fill="#eef0f3" />
       {neighbors.map((b) => (
         <path key={b.id} d={path(b.ring)} fill={b.heightM === null ? '#f7f7f8' : '#cfd4db'} stroke="#9aa0a8" strokeWidth={0.4} strokeDasharray={b.heightM === null ? '1.5 1.5' : undefined} />
@@ -223,7 +247,7 @@ function Plan({ view, mode, hourIndex }: { view: ShadingView; mode: Mode; hourIn
           {r.cells.map((c, i) => (
             <rect
               key={i} x={c[0]! - r.cellM / 2} y={-c[1]! - r.cellM / 2} width={r.cellM} height={r.cellM}
-              fill={mode === 'annual' ? lossColor(c[2]! / 1000) : noSun ? '#b9bec7' : shadedAt(c[3 + mode]!, hourIndex) ? SHADOW_COLOR : SUNLIT_COLOR}
+              fill={cellColor(c)}
             />
           ))}
         </g>
@@ -231,6 +255,9 @@ function Plan({ view, mode, hourIndex }: { view: ShadingView; mode: Mode; hourIn
       {own.map((b) => (
         <path key={b.id} d={path(b.ring)} fill={view.results.some((r) => r.id === b.id) ? 'none' : '#dfe3e8'} stroke="#1d2330" strokeWidth={0.7} />
       ))}
+      {showPanels && view.results.flatMap((r) => (r.panels ?? []).map((p, i) => (
+        <path key={`${r.id}:${i}`} d={path(p)} fill={PANEL_COLOR} fillOpacity={0.6} stroke={PANEL_COLOR} strokeWidth={0.6} />
+      )))}
       {neighbors.filter((b) => b.heightM !== null && b.heightM >= 30).map((b) => {
         const [x, y] = center(b.ring);
         return <text key={b.id} x={x} y={-y} fontSize={font * 0.85} textAnchor="middle" dominantBaseline="middle" fill="#4b5260">{Math.round(b.heightM!)}m</text>;
@@ -238,7 +265,7 @@ function Plan({ view, mode, hourIndex }: { view: ShadingView; mode: Mode; hourIn
       {own.map((b) => {
         const [x, y] = center(b.ring);
         return (
-          <text key={b.id} x={x} y={-y} fontSize={font} textAnchor="middle" dominantBaseline="middle" className="shading__label">
+          <text key={b.id} x={x} y={-y} fontSize={font} textAnchor="middle" dominantBaseline="middle" fill="#111" stroke="#fff" strokeOpacity={0.85} strokeWidth={font * 0.2} style={{ paintOrder: 'stroke' }} fontWeight={700}>
             {b.name.replace(/^.*\s/, '')}{b.heightM !== null ? ` ${Math.round(b.heightM)}m` : ''}
           </text>
         );
@@ -255,25 +282,118 @@ function Plan({ view, mode, hourIndex }: { view: ShadingView; mode: Mode; hourIn
   );
 }
 
-function Legend({ mode }: { mode: Mode }) {
-  if (mode !== 'annual') {
-    return (
-      <p className="shading__legend">
-        <span className="shading__swatch" style={{ background: SUNLIT_COLOR }} /> 햇빛
-        <span className="shading__swatch" style={{ background: SHADOW_COLOR }} /> 그림자
-        <span className="shading__swatch" style={{ background: '#cfd4db' }} /> 주변 건물(30 m 이상은 높이 표시)
-        <span className="shading__swatch shading__swatch--dashed" /> 높이를 모르는 주변 건물
-      </p>
-    );
-  }
+interface LegendItem { color: string; label: string; dashed?: boolean }
+function legendItems(view: ShadingView, mode: Mode, showPanels: boolean): LegendItem[] {
+  const g = Math.round(view.assumptions.goodLoss * 100), f = Math.round(view.assumptions.fairLoss * 100);
+  const items: LegendItem[] = mode === 'zone'
+    ? [
+      { color: ZONE_COLOR.good, label: `음영 적음(연 ${g}% 이하)` },
+      { color: ZONE_COLOR.fair, label: `주의(${g}~${f}%)` },
+      { color: ZONE_COLOR.poor, label: `불리(${f}% 초과)` },
+    ]
+    : mode === 'annual'
+      ? LEGEND_STEPS.map((v) => ({ color: lossColor(v), label: `음영률 ${Math.round(v * 100)}%` }))
+      : [{ color: SUNLIT_COLOR, label: '햇빛' }, { color: SHADOW_COLOR, label: '그림자' }];
+  if (showPanels) items.push({ color: PANEL_COLOR, label: '태양광 패널' });
+  items.push({ color: '#cfd4db', label: '주변 건물(30 m 이상은 높이 표시)' }, { color: '#f7f7f8', label: '높이를 모르는 주변 건물', dashed: true });
+  return items;
+}
+
+function Legend({ view, mode, showPanels }: { view: ShadingView; mode: Mode; showPanels: boolean }) {
   return (
     <p className="shading__legend">
-      연간 음영률
-      {LEGEND_STEPS.map((v) => (
-        <span key={v}><span className="shading__swatch" style={{ background: lossColor(v) }} /> {Math.round(v * 100)}%</span>
+      {legendItems(view, mode, showPanels).map((x) => (
+        <span key={x.label}><span className={x.dashed ? 'shading__swatch shading__swatch--dashed' : 'shading__swatch'} style={{ background: x.color }} /> {x.label}</span>
       ))}
-      <span className="shading__swatch" style={{ background: '#cfd4db' }} /> 주변 건물(30 m 이상은 높이 표시)
-      <span className="shading__swatch shading__swatch--dashed" /> 높이를 모르는 주변 건물
     </p>
   );
+}
+
+/** 옥상 전체와 패널 자리가 음영 구간에 나뉜 비율을 나란히 보여 준다. */
+function ZoneBars({ view }: { view: ShadingView }) {
+  const t = view.totals;
+  const rows = [
+    { label: '옥상 전체', v: { good: t.goodAreaM2, fair: t.fairAreaM2, poor: t.poorAreaM2 } },
+    { label: '패널 자리', v: { good: t.panelGoodM2 ?? 0, fair: t.panelFairM2 ?? 0, poor: t.panelPoorM2 ?? 0 } },
+  ];
+  return (
+    <div className="shading__bars">
+      {rows.map(({ label, v }) => {
+        const sum = v.good + v.fair + v.poor;
+        if (sum <= 0) return null;
+        return (
+          <div key={label} className="shading__bar">
+            <span>{label} {m2(sum)}</span>
+            <span className="shading__bar-track">
+              {(['good', 'fair', 'poor'] as const).map((z) => <i key={z} style={{ width: `${(100 * v[z]) / sum}%`, background: ZONE_COLOR[z] }} />)}
+            </span>
+            <span className="muted">적음 {pct(v.good / sum)} · 주의 {pct(v.fair / sum)} · 불리 {pct(v.poor / sum)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 평면도를 제목·범례와 함께 PNG 파일로 내려받는다. 서버를 거치지 않고 브라우저에서 만든다. */
+async function savePlanPng(svg: SVGSVGElement, title: string, line: string, legend: LegendItem[]): Promise<void> {
+  const W = 2400, PAD = 48;
+  const vb = svg.viewBox.baseVal;
+  const h = Math.round((W * vb.height) / vb.width);
+  const copy = svg.cloneNode(true) as SVGSVGElement;
+  copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  copy.setAttribute('width', String(W));
+  copy.setAttribute('height', String(h));
+  copy.setAttribute('font-family', 'sans-serif');
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas');
+    // 범례가 한 줄에 안 들어가면 다음 줄로 넘긴다.
+    ctx.font = '30px sans-serif';
+    const spots: Array<LegendItem & { x: number; row: number }> = [];
+    let x = PAD, row = 0;
+    for (const item of legend) {
+      const w = 44 + ctx.measureText(item.label).width + 40;
+      if (x + w > W - PAD && x > PAD) { x = PAD; row++; }
+      spots.push({ ...item, x, row });
+      x += w;
+    }
+    const top = 170 + (row + 1) * 46 + 20;
+    canvas.width = W;
+    canvas.height = top + h;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#1d2330';
+    ctx.font = 'bold 44px sans-serif';
+    ctx.fillText(title, PAD, 62, W - PAD * 2);
+    ctx.font = '30px sans-serif';
+    ctx.fillText(line, PAD, 122, W - PAD * 2);
+    for (const s of spots) {
+      const y = 180 + s.row * 46;
+      ctx.fillStyle = s.color;
+      ctx.fillRect(s.x, y - 14, 30, 28);
+      ctx.strokeStyle = '#9aa0a8';
+      ctx.setLineDash(s.dashed ? [5, 4] : []);
+      ctx.strokeRect(s.x, y - 14, 30, 28);
+      ctx.fillStyle = '#1d2330';
+      ctx.fillText(s.label, s.x + 42, y);
+    }
+    ctx.drawImage(img, 0, top, W, h);
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/png'));
+    if (!blob) throw new Error('png');
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = `${title.replace(/[\\/:*?"<>|]/g, ' ')}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 10_000);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
