@@ -57,6 +57,15 @@ export interface ShadingView {
   notes: string[];
 }
 
+/** 격자와 도형을 비우고, 주변 건물은 목록에서 뺀 요약. 숫자와 높이 출처는 그대로다. */
+export function summaryOf(v: ShadingView): ShadingView {
+  return {
+    ...v,
+    buildings: v.buildings.filter((b) => b.role !== 'neighbor').map((b) => ({ ...b, ring: [] })),
+    results: v.results.map((r) => ({ ...r, cells: [] })),
+  };
+}
+
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
 
 function centroidOf(ring: LonLat[]): LonLat {

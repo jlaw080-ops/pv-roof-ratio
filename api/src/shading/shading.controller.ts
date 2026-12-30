@@ -1,5 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Param, Put } from '@nestjs/common';
-import { ShadingService, type ShadingView } from './shading.service.js';
+import { BadRequestException, Body, Controller, Get, Param, Put, Query } from '@nestjs/common';
+import { ShadingService, summaryOf, type ShadingView } from './shading.service.js';
 
 const BAD_HEIGHTS_MESSAGE = '높이 값이 올바르지 않습니다. 1~700 m 사이의 숫자로 넣어 주세요.';
 const MAX_HEIGHTS = 2000;
@@ -25,9 +25,11 @@ export function parseHeights(body: unknown): Record<string, number> {
 export class ShadingController {
   constructor(private readonly service: ShadingService) {}
 
+  /** summary=1이면 평면도용 격자와 주변 건물 도형을 뺀 요약만 준다(여러 단지를 모아 볼 때). */
   @Get(':id/shading')
-  get(@Param('id') id: string): Promise<ShadingView> {
-    return this.service.get(id);
+  async get(@Param('id') id: string, @Query('summary') summary?: string): Promise<ShadingView> {
+    const view = await this.service.get(id);
+    return summary === '1' ? summaryOf(view) : view;
   }
 
   @Put(':id/shading/heights')

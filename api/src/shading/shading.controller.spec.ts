@@ -55,6 +55,14 @@ describe('ShadingController', () => {
     expect((await repo.get(id))!.state.shadingHeights).toEqual({ a: 90, b: 30 });
   });
 
+  it('summary=1이면 격자와 도형을 뺀다', async () => {
+    const res = await request(app.getHttpServer()).get(`/api/analyses/${id}/shading?summary=1`).expect(200);
+    expect(res.body.results).toHaveLength(2);
+    expect(res.body.results[0].cells).toEqual([]);
+    expect(res.body.buildings.every((b: { ring: unknown[] }) => b.ring.length === 0)).toBe(true);
+    expect(res.body.totals.roofAreaM2).toBeGreaterThan(0);
+  });
+
   it('잘못된 높이와 없는 기록은 거절한다', async () => {
     await request(app.getHttpServer()).put(`/api/analyses/${id}/shading/heights`).send({ heights: { a: -1 } }).expect(400);
     await request(app.getHttpServer()).get('/api/analyses/00000000-0000-4000-8000-000000000000/shading').expect(404);
