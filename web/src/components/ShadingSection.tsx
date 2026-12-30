@@ -92,12 +92,13 @@ function ShadingResultView({ title, view, mode, setMode, hourIndex, setHourIndex
       ) : (
         <>
           <div className="shading__tiles">
+            <Tile label="옥상 총 면적" value={m2(t.roofAreaM2)} sub={`높이를 아는 ${view.results.length}개 동`} />
             <Tile label={`음영 적은 옥상(연 ${Math.round(a.goodLoss * 100)}% 이하)`} value={m2(t.goodAreaM2)} sub={`옥상의 ${pct(share(t.goodAreaM2))}`} strong />
-            <Tile label="옥상 평균 연간 음영률" value={pct(t.roofLoss)} sub={`발전 손실로는 약 ${pct(t.roofLoss === null ? null : t.roofLoss * a.beamShare)}`} />
-            <Tile label="지금 패널 자리의 음영률" value={t.panelLoss === null ? '패널 없음' : pct(t.panelLoss)} sub={t.panelLoss === null ? '' : `패널 ${m2(t.panelAreaM2)} · 손실 약 ${pct(t.panelLoss * a.beamShare)}`} />
+            <Tile label="태양광 패널 총 면적" value={t.panelAreaM2 > 0 ? m2(t.panelAreaM2) : '패널 없음'} sub={t.panelAreaM2 > 0 ? `옥상의 ${pct(share(t.panelAreaM2))}` : ''} />
+            <Tile label="음영 적은 자리에 놓인 패널" value={t.panelAreaM2 > 0 ? pct(t.panelGoodM2 / t.panelAreaM2) : '패널 없음'} sub={t.panelAreaM2 > 0 && t.goodAreaM2 > 0 ? `음영 적은 옥상의 ${pct(t.panelGoodM2 / t.goodAreaM2)}를 덮음` : ''} />
           </div>
           <p className="small-notice">
-            음영률은 맑은 날 한 해 동안 받는 직달 일사 가운데 그림자에 가려지는 몫입니다. 옥상 {m2(t.roofAreaM2)} 가운데 주의({Math.round(a.goodLoss * 100)}~{Math.round(a.fairLoss * 100)}%) {m2(t.fairAreaM2)}, 불리({Math.round(a.fairLoss * 100)}% 초과) {m2(t.poorAreaM2)}.
+            음영률은 맑은 날 한 해 동안 받는 직달 일사 가운데 그림자에 가려지는 몫입니다. 평균은 옥상 {pct(t.roofLoss)}{t.panelLoss === null ? '' : `, 패널 자리 ${pct(t.panelLoss)}`}입니다. 옥상 가운데 주의({Math.round(a.goodLoss * 100)}~{Math.round(a.fairLoss * 100)}%) {m2(t.fairAreaM2)}, 불리({Math.round(a.fairLoss * 100)}% 초과) {m2(t.poorAreaM2)}.
           </p>
 
           <div className="toolbar">
@@ -173,7 +174,7 @@ function ShadingResultView({ title, view, mode, setMode, hourIndex, setHourIndex
           {view.notes.map((n) => <li key={n}>{n}</li>)}
           <li>주변 건물은 단지 둘레 {a.reachM} m까지 {view.counts.neighbors}곳을 넣었습니다. 높이는 건축물대장 높이, 대장 층수 × {a.floorM} m, 브이월드 높이, 브이월드 층수 × {a.floorM} m 순으로 씁니다.</li>
           <li>달마다 21일의 태양 위치를 30분 간격으로 계산하고, 고도 {a.minAltDeg}° 미만은 뺐습니다. 가중치는 맑은 날 직달 일사({view.tiltDeg > 0 ? `정남향 경사 ${view.tiltDeg}° 면` : '수평면'})입니다.</li>
-          <li>발전 손실 어림값은 음영률에 직달 일사 비중 {Math.round(a.beamShare * 100)}%(가정)를 곱한 값입니다. 모듈 일부만 가려져도 직렬 회로 전체 출력이 떨어지는 효과는 넣지 않았습니다.</li>
+          <li>음영과 패널 위치, 면적을 비교하기 위한 계산입니다. 발전 손실은 계산하지 않습니다.</li>
           <li>패널 자리는 이 분석 기록의 어레이(자동 판정과 직접 그린 도형)입니다.</li>
         </ul>
       </details>
