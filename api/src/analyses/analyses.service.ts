@@ -185,8 +185,9 @@ export class AnalysesService {
     const result = { ...computed.result, autoOffsets: row.result.autoOffsets ?? {}, imageCheck: row.result.imageCheck };
     await this.repo.update(id, state, result, computed.maskPng);
     // 계산하는 동안 바뀌었을 수 있으므로 용량 가정값은 지금 저장된 것을 쓴다.
-    const energy = (await this.load(id)).state.energy;
-    return this.view({ ...row, state: { ...state, ...(energy ? { energy } : {}) }, result }, computed.maskPng);
+    const saved = (await this.load(id)).state;
+    const keep = { ...(saved.energy ? { energy: saved.energy } : {}), ...(saved.shadingHeights ? { shadingHeights: saved.shadingHeights } : {}) };
+    return this.view({ ...row, state: { ...state, ...keep }, result }, computed.maskPng);
   }
 
   /** 용량·설치비율 가정값을 저장한다. 면적 판정은 다시 하지 않는다. */
@@ -194,6 +195,17 @@ export class AnalysesService {
     const row = await this.load(id);
     await this.repo.updateEnergy(id, energy);
     return computeEnergy(energy, row.result.totals);
+  }
+
+  /** 음영 분석이 쓰는 저장 기록(동 윤곽, 어레이 테두리, 가정값). */
+  row(id: string): Promise<AnalysisRow> {
+    return this.load(id);
+  }
+
+  /** 음영 분석에서 고친 건물 높이를 저장한다. 면적 판정은 다시 하지 않는다. */
+  async setShadingHeights(id: string, heights: Record<string, number>): Promise<void> {
+    await this.load(id);
+    await this.repo.updateShadingHeights(id, heights);
   }
 
   /** 저장된 결과와 마스크로 보여 준다. 영상을 풀거나 다시 계산하지 않는다. */

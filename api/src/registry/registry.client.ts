@@ -28,6 +28,10 @@ export interface TitleRow {
   useAprDay: string;
   /** 주건축물/부속건축물 */
   kind: string;
+  /** 높이(m). 대장에 안 적혔으면 0. */
+  heightM: number;
+  /** 지상 층수. 안 적혔으면 0. */
+  floors: number;
 }
 
 export interface RecapRow {
@@ -139,6 +143,8 @@ export class RegistryClient {
       purpose: str(it.mainPurpsCdNm),
       useAprDay: str(it.useAprDay),
       kind: str(it.mainAtchGbCdNm),
+      heightM: numOf(it.heit),
+      floors: numOf(it.grndFlrCnt),
     }));
   }
 

@@ -16,6 +16,10 @@ export interface Building {
   approvalDate: string | null;
   /** 도로명주소 건물(최신)과 겹치지 않아 철거된 옛 건물로 보이는 윤곽. 화면에서 기본으로 숨긴다. */
   likelyDemolished?: boolean;
+  /** 브이월드 건물 속성의 높이(m). 0이거나 비었으면 null. 예전 기록에는 없다. */
+  heightM?: number | null;
+  /** 브이월드 건물 속성의 지상 층수. 준공 전 자료(1층, 사용승인일 없음)는 믿을 수 없어 null. */
+  floors?: number | null;
 }
 
 export interface AdjustState {
@@ -31,6 +35,8 @@ export interface AdjustState {
   kakaoOffsets?: Record<string, LonLat>;
   /** 용량·신재생 설치비율 가정값. 판정과 무관해서 PUT /analyses/:id/energy로만 바꾼다(다시 계산해도 남는다). */
   energy?: EnergyInputs;
+  /** 음영 분석에서 사람이 고친 건물 높이(m, 건물 id별). PUT /analyses/:id/shading/heights로만 바꾼다. */
+  shadingHeights?: Record<string, number>;
 }
 export interface ManualArray {
   ring: LonLat[];

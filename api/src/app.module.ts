@@ -10,9 +10,10 @@ import { GeocodeModule } from './geocode/geocode.module.js';
 import { DistrictsModule } from './districts/districts.module.js';
 import { EnergyModule } from './energy/energy.module.js';
 import { RegistryModule } from './registry/registry.module.js';
+import { ShadingModule } from './shading/shading.module.js';
 
 @Module({
-  imports: [ConfigModule, GeocodeModule, BuildingsModule, ImageryModule, AnalysesModule, BatchesModule, RegistryModule, DistrictsModule, EnergyModule],
+  imports: [ConfigModule, GeocodeModule, BuildingsModule, ImageryModule, AnalysesModule, BatchesModule, RegistryModule, DistrictsModule, EnergyModule, ShadingModule],
   controllers: [AppController],
   providers: [AppService],
 })

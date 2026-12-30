@@ -83,6 +83,10 @@ export function toBuilding(feature: unknown, index: number): Building | null {
   const nameParts = [bld, dong && dong !== bld ? dong : ''].filter(Boolean);
   const official = Number(str(props[FIELD.buildingAreaM2]));
   const date = str(props['useapr_day']);
+  const height = Number(str(props['height']));
+  const floors = Number(str(props['grnd_flr']));
+  // 준공 전 윤곽은 층수가 1, 사용승인일이 빈 채로 들어온다(docs/api-notes.md). 그런 층수는 쓰지 않는다.
+  const floorsOk = Number.isFinite(floors) && floors >= 1 && !(floors <= 1 && !date);
   return {
     id: str(f.id) || `vworld-${index}`,
     name: nameParts.length ? nameParts.join(' ') : `건물 ${index + 1}`,
@@ -91,6 +95,8 @@ export function toBuilding(feature: unknown, index: number): Building | null {
     officialAreaM2: Number.isFinite(official) && official > 0 ? official : null,
     source: 'vworld',
     approvalDate: date || null,
+    heightM: Number.isFinite(height) && height > 0 ? height : null,
+    floors: floorsOk ? floors : null,
   };
 }
 

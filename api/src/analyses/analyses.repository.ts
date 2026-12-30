@@ -38,6 +38,8 @@ export interface AnalysesRepository {
   update(id: string, state: AdjustState, result: AnalysisRow['result'], maskPng: Buffer): Promise<void>;
   /** 용량·설치비율 가정값만 바꾼다. */
   updateEnergy(id: string, energy: EnergyInputs): Promise<void>;
+  /** 음영 분석용으로 사람이 고친 건물 높이만 바꾼다. */
+  updateShadingHeights(id: string, heights: Record<string, number>): Promise<void>;
   /** 없으면 ImageNotFoundError */
   getImage(imagePath: string): Promise<Buffer>;
   /** 없으면 ImageNotFoundError */
@@ -133,8 +135,10 @@ export class NeonBlobAnalysesRepository implements AnalysesRepository {
     await this.putBlob(maskPathFor(id), maskPng, 'image/png');
     await this.sql`
       update analyses set
-        -- 다시 계산하는 사이에 저장된 용량 가정값(energy)을 덮어쓰지 않는다.
-        state = ${JSON.stringify(state)}::jsonb || case when state->'energy' is null then '{}'::jsonb else jsonb_build_object('energy', state->'energy') end,
+        -- 다시 계산하는 사이에 저장된 용량 가정값(energy)과 음영 분석의 높이(shadingHeights)를 덮어쓰지 않는다.
+        state = ${JSON.stringify(state)}::jsonb
+          || case when state->'energy' is null then '{}'::jsonb else jsonb_build_object('energy', state->'energy') end
+          || case when state->'shadingHeights' is null then '{}'::jsonb else jsonb_build_object('shadingHeights', state->'shadingHeights') end,
         result = ${JSON.stringify(result)}::jsonb
       where id = ${id}`;
   }
@@ -142,6 +146,11 @@ export class NeonBlobAnalysesRepository implements AnalysesRepository {
   async updateEnergy(id: string, energy: EnergyInputs): Promise<void> {
     await this.sql`
       update analyses set state = jsonb_set(state, '{energy}', ${JSON.stringify(energy)}::jsonb) where id = ${id}`;
+  }
+
+  async updateShadingHeights(id: string, heights: Record<string, number>): Promise<void> {
+    await this.sql`
+      update analyses set state = jsonb_set(state, '{shadingHeights}', ${JSON.stringify(heights)}::jsonb) where id = ${id}`;
   }
 
   getImage(imagePath: string): Promise<Buffer> {
@@ -229,13 +238,19 @@ export class InMemoryAnalysesRepository implements AnalysesRepository {
     if (!r) return;
     this.files.set(maskPathFor(id), Buffer.from(maskPng));
     const energy = r.state.energy;
-    r.state = { ...structuredClone(state), ...(energy ? { energy } : {}) };
+    const shadingHeights = r.state.shadingHeights;
+    r.state = { ...structuredClone(state), ...(energy ? { energy } : {}), ...(shadingHeights ? { shadingHeights } : {}) };
     r.result = structuredClone(result);
   }
 
   async updateEnergy(id: string, energy: EnergyInputs): Promise<void> {
     const r = this.rows.find((x) => x.id === id);
     if (r) r.state.energy = structuredClone(energy);
+  }
+
+  async updateShadingHeights(id: string, heights: Record<string, number>): Promise<void> {
+    const r = this.rows.find((x) => x.id === id);
+    if (r) r.state.shadingHeights = structuredClone(heights);
   }
 
   async getImage(imagePath: string): Promise<Buffer> {
