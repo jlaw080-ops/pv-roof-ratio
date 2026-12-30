@@ -23,6 +23,14 @@ describe('RegistryClient', () => {
     expect(urls[0]).toContain('serviceKey=k%2B%2F%3D');
   });
 
+  it('깨진 응답(JSON 아님)은 다시 묻는다', async () => {
+    let n = 0;
+    const fetchFn = (async () => new Response(++n < 3 ? '<html>error</html>' : JSON.stringify({ response: { body: { totalCount: 1, items: { item: { dongNm: '101동', heit: '72.3', grndFlrCnt: 25 } } } } }))) as unknown as typeof fetch;
+    const rows = await new RegistryClient('k', fetchFn).titles(J);
+    expect(n).toBe(3);
+    expect(rows[0]).toMatchObject({ dongNm: '101동', heightM: 72.3, floors: 25 });
+  });
+
   it('turns a non-JSON key error into a RegistryError', async () => {
     const fetchFn = (async () => new Response('SERVICE_KEY_IS_NOT_REGISTERED_ERROR')) as unknown as typeof fetch;
     await expect(new RegistryClient('k', fetchFn).recaps(J)).rejects.toBeInstanceOf(RegistryError);

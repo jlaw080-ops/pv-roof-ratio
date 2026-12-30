@@ -18,6 +18,8 @@ export interface Height { heightM: number | null; source: HeightSource; floors: 
 /** "래미안 101동", "제101동", "101" → "101". 동 번호를 못 읽으면 null. */
 export function dongKey(name: string): string | null {
   const t = name.replace(/\s+/g, '');
+  // '건물 204'는 이름 없는 윤곽에 앱이 붙인 순번이라 동 번호가 아니다(204동과 짝지으면 안 된다).
+  if (/^건물\d+$/.test(t)) return null;
   const m = /(\d+[A-Za-z]?)동?$/.exec(t) ?? /(?:^|[^A-Za-z])([A-Za-z])동$/.exec(t);
   return m ? m[1]!.toUpperCase() : null;
 }
@@ -33,6 +35,25 @@ export function titlesByDong(titles: TitleRow[]): Map<string, TitleRow> {
     if (!cur || t.archAreaM2 > cur.archAreaM2) out.set(k, t);
   }
   return out;
+}
+
+/** 상가·어린이집처럼 아파트 동보다 훨씬 낮을 수 있는 건물의 이름인가. 단지 가운데값으로 추정하지 않는다. */
+export function isAuxiliary(name: string): boolean {
+  return /상가|판매|근린|근생|어린이집|유치원|경로당|관리|경비|커뮤니티|주민|공동시설|주차|기계실|전기실|문화시설|학교|교회/.test(name);
+}
+
+/**
+ * 높이를 모르는 동에 쓸 단지 가운데값(m). 아는 동이 너무 적으면(3개 미만이거나 전체의 3분의 1 미만)
+ * 한두 동의 높이를 단지 전체에 씌우게 되므로 null.
+ * registry: 짝을 못 지은 대장 표제부. 동 이름이 없는 윤곽뿐이라도 대장에 동별 높이가 있으면 그 가운데값을 쓴다.
+ */
+export function fallbackHeight(known: number[], total: number, registry: TitleRow[]): number | null {
+  if (known.length >= 3 && known.length * 3 >= total) return median(known);
+  const dongs = registry
+    .filter((t) => !isAuxiliary(t.dongNm) && dongKey(t.dongNm) !== null)
+    .map((t) => (t.heightM > 0 ? t.heightM : t.floors * FLOOR_M))
+    .filter((h) => h >= 5 * FLOOR_M);
+  return dongs.length >= 3 ? median(dongs) : null;
 }
 
 export function resolveHeight(

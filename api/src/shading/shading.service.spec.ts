@@ -72,11 +72,18 @@ describe('ShadingService', () => {
   });
 
   it('높이를 못 찾은 동은 아는 동의 가운데값으로 추정하고 표시한다', async () => {
-    const { service } = setup({ titles: [title('101동', 60, 20)] });
+    const { service } = setup({ titles: [title('101동', 60, 20), title('103동', 60, 20), title('104동', 60, 20)] });
     const v = await service.get('x');
     expect(v.results.find((r) => r.id === 'b')).toMatchObject({ heightM: 60, heightSource: 'estimated' });
     expect(v.counts.estimated).toBe(1);
     expect(v.notes.some((n) => n.includes('추정'))).toBe(true);
+  });
+
+  it('한 동 높이만 알면 나머지를 추정하지 않는다', async () => {
+    const { service } = setup({ titles: [title('101동', 60, 20)] });
+    const v = await service.get('x');
+    expect(v.results.map((r) => r.id)).toEqual(['a']);
+    expect(v.counts).toMatchObject({ estimated: 0, skipped: 1 });
   });
 
   it('높이를 하나도 모르면 계산하지 않고 알린다', async () => {

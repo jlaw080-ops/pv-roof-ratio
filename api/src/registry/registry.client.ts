@@ -56,6 +56,15 @@ function floorOf(it: Item): FloorArea {
   return { totalM2: numOf(it.totArea), parkingM2: numOf(it.indrMechArea) + numOf(it.indrAutoArea), farM2: numOf(it.vlRatEstmTotArea) };
 }
 
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export class RegistryError extends Error {}
 
 export class RegistryClient {
@@ -87,8 +96,8 @@ export class RegistryClient {
       const url = `${BASE}/${op}?serviceKey=${key}&${q}`;
       let res: Response | null = null;
       let text = '';
-      // 공공데이터포털은 가끔 SERVICETIMEOUT을 돌려준다. 잠깐 쉬고 두 번까지 다시 묻는다.
-      for (let attempt = 0; attempt < 3; attempt++) {
+      // 공공데이터포털은 가끔 SERVICETIMEOUT이나 JSON이 아닌 깨진 응답을 돌려준다. 잠깐 쉬고 세 번까지 다시 묻는다.
+      for (let attempt = 0; attempt < 4; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, 400 * attempt));
         try {
           res = await this.fetchFn(url);
@@ -97,7 +106,9 @@ export class RegistryClient {
           res = null;
           continue;
         }
-        if (!/SERVICETIMEOUT|LIMITED_NUMBER/.test(text)) break;
+        // 키 오류는 다시 물어도 같으므로 바로 끝낸다.
+        if (/SERVICE_KEY|서비스키/.test(text)) break;
+        if (!/SERVICETIMEOUT|LIMITED_NUMBER/.test(text) && isJson(text)) break;
       }
       if (!res) throw new RegistryError('건축물대장 서비스에 연결하지 못했습니다.');
       let body: any;
